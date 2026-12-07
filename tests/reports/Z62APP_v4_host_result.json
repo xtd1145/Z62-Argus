@@ -1,0 +1,168 @@
+{
+  "verdict": "PASS",
+  "timestamp": "2026-11-25T22:47:12+0800",
+  "image": "D:\\z6ii_fw_lab\\dist\\precapture\\Z6_2_0170_sdhost.bin",
+  "image_sha256": "00b5c36004da2f551b369cf5e54bcb1e6093163e5c74a1ca8ad5dd5084864a21",
+  "card": ".local\\sdcard_z62app_v4.raw",
+  "module_sha256": "fd5d0c8ab27cc464c02dcda18a15a1c3bea6a4341a791dec69e3f1d0b2745b47",
+  "card_module_sha256": "fd5d0c8ab27cc464c02dcda18a15a1c3bea6a4341a791dec69e3f1d0b2745b47",
+  "guest_target": 3.2,
+  "guest_seconds": 3.29,
+  "wall_seconds": 154.5,
+  "precap_telemetry": [
+    "0x5043365a",
+    "0x00000000",
+    "0x00030040",
+    "0x22000000",
+    "0x00000003",
+    "0x00000102",
+    "0xc2d19754",
+    "0xc2d19758",
+    "0xc2d1975c",
+    "0xc2d19760",
+    "0xc2d18d98",
+    "0xc2d19764",
+    "0xc2d19798",
+    "0xc2d15f90",
+    "0x00000000",
+    "0xafbcc9a5"
+  ],
+  "burst_telemetry": [
+    "0x5242365a",
+    "0x00000000",
+    "0x00000001",
+    "0x00000027",
+    "0x00000000",
+    "0x00000000",
+    "0x00000000",
+    "0x00000027",
+    "0x0000000f",
+    "0x00000000",
+    "0x00000000",
+    "0x00000000",
+    "0x00000000",
+    "0x00000000",
+    "0x00000000",
+    "0xadbdc9a5"
+  ],
+  "burst_parsed": {
+    "magic": "Z6BR",
+    "status": 0,
+    "probe": 1,
+    "seq": 39,
+    "hits": 0,
+    "cfg_state": 0,
+    "fields": 0,
+    "errors": 0,
+    "snap0": "0x0000000f",
+    "snap1": "0x00000000",
+    "snap2": "0x00000000"
+  },
+  "anchor": [
+    "0x00000000",
+    "0x00000000",
+    "0xc2cc0030",
+    "0x3d33ffcf"
+  ],
+  "loader_state": [
+    "0x010000f3",
+    "0x1249840f",
+    "0x0000000c",
+    "0x00002000",
+    "0x00000001",
+    "0x00000000",
+    "0x00000000",
+    "0x00000000",
+    "0xc2d0d9c0",
+    "0x0003b4e8",
+    "0x0000000b",
+    "0x00000000"
+  ],
+  "checks": [
+    {
+      "name": "card_module_matches_deliverable",
+      "ok": true,
+      "detail": "card=fd5d0c8ab27cc464c02dcda18a15a1c3bea6a4341a791dec69e3f1d0b2745b47 deliverable=fd5d0c8ab27cc464c02dcda18a15a1c3bea6a4341a791dec69e3f1d0b2745b47"
+    },
+    {
+      "name": "guest_reached_target",
+      "ok": true,
+      "detail": "guest=3.29 target=3.2"
+    },
+    {
+      "name": "precap_magic",
+      "ok": true,
+      "detail": "0x5043365a"
+    },
+    {
+      "name": "precap_status_zero",
+      "ok": true,
+      "detail": "0x00000000"
+    },
+    {
+      "name": "precap_ring_slots_64",
+      "ok": true,
+      "detail": "64"
+    },
+    {
+      "name": "precap_ring_bytes_544M",
+      "ok": true,
+      "detail": "0x22000000"
+    },
+    {
+      "name": "precap_menu_installed",
+      "ok": true,
+      "detail": "menu=1"
+    },
+    {
+      "name": "precap_task_result_zero",
+      "ok": true,
+      "detail": "0x00000000"
+    },
+    {
+      "name": "precap_telemetry_inverse",
+      "ok": true,
+      "detail": "0xafbcc9a5"
+    },
+    {
+      "name": "burst_magic",
+      "ok": true,
+      "detail": "0x5242365a"
+    },
+    {
+      "name": "burst_status_zero",
+      "ok": true,
+      "detail": "0x00000000"
+    },
+    {
+      "name": "burst_probe",
+      "ok": true,
+      "detail": "probe=1"
+    },
+    {
+      "name": "burst_polled",
+      "ok": true,
+      "detail": "seq=39"
+    },
+    {
+      "name": "burst_telemetry_inverse",
+      "ok": true,
+      "detail": "0xadbdc9a5"
+    },
+    {
+      "name": "anchor_executed",
+      "ok": true,
+      "detail": "00000000 00000000 c2cc0030 3d33ffcf"
+    },
+    {
+      "name": "loader_entry",
+      "ok": true,
+      "detail": "010000f3 1249840f 0000000c 00002000"
+    },
+    {
+      "name": "loader_stack",
+      "ok": true,
+      "detail": "010000f3 1249840f 0000000c 00002000"
+    }
+  ]
+}

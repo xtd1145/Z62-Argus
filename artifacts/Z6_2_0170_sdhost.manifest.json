@@ -1,0 +1,27 @@
+{
+  "created_utc": "2026-11-23T19:22:53+00:00",
+  "variant": "Z6 II C 1.70 SD-host loader (B:\\Z62APP.BIN) + read-only PTP 0xF032",
+  "package": "Z6_2_0170_sdhost.bin",
+  "package_size": 49002888,
+  "package_sha256": "00b5c36004da2f551b369cf5e54bcb1e6093163e5c74a1ca8ad5dd5084864a21",
+  "header_digest": "2754d201d787602f4ffc0ea0aa41fe0340dcbad8",
+  "package_crc16": "cf9a",
+  "host_va": "0x12498300",
+  "host_bytes": 1460,
+  "init_hook": {
+    "va": "0x1045063c",
+    "len": 10,
+    "target": "0x12498300"
+  },
+  "anchor": "0xc18aedb8",
+  "symbols": {
+    "extension_boot": "0x1249835d",
+    "extension_call": "0x12498329",
+    "extension_init_hook": "0x12498301",
+    "extension_result": "0x12498337"
+  },
+  "nor": {
+    "file": "Z6_2_0170_sdhost_nor.bin",
+    "sha256": "7e425b433b88703a58890788dec08b5e091466f302d71a6a901391b84233b65f"
+  }
+}

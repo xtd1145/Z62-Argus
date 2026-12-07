@@ -1,0 +1,137 @@
+{
+  "verdict": "PASS",
+  "timestamp": "2026-11-24T22:22:51+0800",
+  "image": "D:\\z6ii_fw_lab\\dist\\precapture\\Z6_2_0170_sdhost.bin",
+  "image_sha256": "00b5c36004da2f551b369cf5e54bcb1e6093163e5c74a1ca8ad5dd5084864a21",
+  "card": "D:\\z6ii_fw_lab\\.local\\sdcard_z62app_v3.raw",
+  "module_sha256": "1d7567bdeae0d0965ca1d47d14a8497cd35a0a6d95134556de052361ae008d2e",
+  "card_module_sha256": "1d7567bdeae0d0965ca1d47d14a8497cd35a0a6d95134556de052361ae008d2e",
+  "guest_target": 3.2,
+  "guest_seconds": 3.32,
+  "wall_seconds": 112.6,
+  "telemetry_addr": "0xc5effe80",
+  "telemetry": [
+    "0x5043365a",
+    "0x00000000",
+    "0x00030040",
+    "0x22000000",
+    "0x00000003",
+    "0x00000102",
+    "0xc2d187d4",
+    "0xc2d187d8",
+    "0xc2d187dc",
+    "0xc2d187e0",
+    "0xc2d17df8",
+    "0xc2d187e4",
+    "0xc2d18818",
+    "0xc2d15110",
+    "0x00000000",
+    "0xafbcc9a5"
+  ],
+  "parsed": {
+    "magic": "Z6CP",
+    "status": 0,
+    "ring_slots": 64,
+    "version": 3,
+    "ring_bytes": 570425344,
+    "duration_index": 3,
+    "boot_source": 0,
+    "saves_ok": 0,
+    "save_errors": 0,
+    "start_mode": 2,
+    "menu_installed": 1,
+    "seq": 0,
+    "enabled_ptr": "0xc2d187d4",
+    "ring_count_ptr": "0xc2d187d8",
+    "card_burst_stats_ptr": "0xc2d18818",
+    "cfg_ptr": "0xc2d15110",
+    "task_result": 0
+  },
+  "anchor": [
+    "0x00000000",
+    "0x00000000",
+    "0xc2cc0030",
+    "0x3d33ffcf"
+  ],
+  "loader_state": [
+    "0x010000f3",
+    "0x1249840f",
+    "0x0000000c",
+    "0x00002000",
+    "0x00000001",
+    "0x00000000",
+    "0x00000000",
+    "0x00000000",
+    "0xc2d0d280",
+    "0x0003aca8",
+    "0x0000000b",
+    "0x00000000"
+  ],
+  "checks": [
+    {
+      "name": "card_module_matches_deliverable",
+      "ok": true,
+      "detail": "card=1d7567bdeae0d0965ca1d47d14a8497cd35a0a6d95134556de052361ae008d2e deliverable=1d7567bdeae0d0965ca1d47d14a8497cd35a0a6d95134556de052361ae008d2e"
+    },
+    {
+      "name": "guest_reached_target",
+      "ok": true,
+      "detail": "guest=3.32 target=3.2"
+    },
+    {
+      "name": "telemetry_magic",
+      "ok": true,
+      "detail": "0x5043365a"
+    },
+    {
+      "name": "status_zero",
+      "ok": true,
+      "detail": "0x00000000"
+    },
+    {
+      "name": "ring_slots_64",
+      "ok": true,
+      "detail": "64"
+    },
+    {
+      "name": "version_tag_3",
+      "ok": true,
+      "detail": "3"
+    },
+    {
+      "name": "ring_bytes_544M",
+      "ok": true,
+      "detail": "0x22000000"
+    },
+    {
+      "name": "menu_installed",
+      "ok": true,
+      "detail": "menu=1"
+    },
+    {
+      "name": "task_result_zero",
+      "ok": true,
+      "detail": "0x00000000"
+    },
+    {
+      "name": "telemetry_inverse",
+      "ok": true,
+      "detail": "0xafbcc9a5"
+    },
+    {
+      "name": "anchor_executed",
+      "ok": true,
+      "detail": "00000000 00000000 c2cc0030 3d33ffcf"
+    },
+    {
+      "name": "loader_entry",
+      "ok": true,
+      "detail": "010000f3 1249840f 0000000c 00002000"
+    },
+    {
+      "name": "loader_stack",
+      "ok": true,
+      "detail": "010000f3 1249840f 0000000c 00002000"
+    }
+  ]
+}
