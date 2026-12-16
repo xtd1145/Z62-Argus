@@ -102,7 +102,7 @@ python tools/build_z6ii_host.py --repo-root $env:Z62_REPO_ROOT --no-nor --out ar
 | `tools/` | 独立自包含构建、宿主签名、CFG 生成/校验、AF 帧打包/参考推理、反汇编、符号导出、FAT32 注入、打包脚本 |
 | `tests/` | 真 ROM Unicorn 回归套件（`10/10` + `10/10` + `9/9`）、QEMU 整机验收脚本及 JSON 验收证据 |
 | `design/BURST_SIDELOAD.md` | 连拍侧载与 `dist/split/` 钩点取证包完整审计与设计说明 |
-| `artifacts/Z62APP.BIN` | 交付卡上模块（`323,240 B`，SHA-256 `8ebb7e9164bad060da0a1187b1ce9a6248d881a7b0f8e785ed3a385adc78a8f4`） |
+| `artifacts/Z62APP.BIN` | 交付卡上模块（`323,304 B`，SHA-256 `76fcadb2c6cdcc2ae57030768ef9672df6d032617c24b8639df3e7c72b63970d`） |
 | `artifacts/Z62BURST.CFG` | 默认 `enable=0` 的 Fail-Closed 连拍侧载配置模板 |
 | `artifacts/Z62AF.FRM` | 确定性 `ZAF1` 合成帧模板（`110,600 B`，CRC-32 `0xfb7dd0c1`，供离线/上机自检） |
 | `artifacts/Z6_2_0170_sdhost_flashed_v1.bin` | **你之前已刷入 Z 6II 真机的 v1 侧载宿主固件**（`49,002,888 B`，SHA-256 `fe19de28f2b0ad3e402bc0c0e6a7d483e15a77ce1e199eab5425c8c74f1c5cf0`，直接兼容 `Z62APP.BIN`，无需重刷机身） |
