@@ -41,7 +41,14 @@ def find_zig() -> str:
         for p in sorted(local.glob(pat)):
             if p.is_file():
                 return str(p)
-    raise SystemExit('zig not found in ZIG env, tools/zig, PATH, or WinGet packages')
+    try:
+        import ziglang  # type: ignore
+        zp = Path(ziglang.__file__).resolve().parent / 'zig.exe'
+        if zp.is_file():
+            return str(zp)
+    except ImportError:
+        pass
+    raise SystemExit('zig not found in ZIG env, tools/zig, PATH, WinGet packages, or ziglang pip package')
 
 
 def resolve_sdk_dir(source: Path) -> Path:

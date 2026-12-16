@@ -522,6 +522,13 @@ class Z62Harness:
     def boot(self) -> int:
         return self.call(LOAD_ADDR + self.entry, API_ADDR)
 
+    def enable_from_menu(self):
+        assert self.open_setup_precap_menu() == 0
+        assert self.menu_pick_choice_row(0) == 0
+        assert self.menu_pick_choice_row(0) == 0
+        ptr = struct.unpack('<I', self.mu.mem_read(TELEM+24,4))[0]
+        assert struct.unpack('<I', self.mu.mem_read(ptr,4))[0] == 1
+
     def step_worker(self, n: int = 1, dt_ms: int = 60):
         for _ in range(n):
             self.tick_ms += dt_ms
@@ -713,10 +720,17 @@ def main():
           and telem[1] == 0 and (telem[2] & 0xFFFF) == 64 and (telem[2] >> 16) == 3
           and telem[3] == (160 + 384) * 1024 * 1024
           and (telem[4] & 0xFF) == 3 and (telem[5] & 0xFF) == 2 and ((telem[5] >> 8) & 1) == 1
-          and en_val == 1 and setup_hdr[5] == 0x8002c and h.labels_set[0][1] == 'Pre-capture')
+          and en_val == 0 and setup_hdr[5] == 0x8002c and h.labels_set[0][1] == 'Pre-capture')
     print(f'{"PASS" if t4 else "FAIL"}  T4  V3 telemetry & Setup Menu: slots={telem[2]&0xFFFF} '
           f'ver=V{telem[2]>>16} cap={telem[3]>>20}MiB title="{h.labels_set[0][1]}" enabled={en_val}')
 
+    off = Z62Harness(mas,img,bss_sz,entry,rel)
+    assert off.boot()==0
+    off.sw1_down=1
+    off.send_input(0)
+    off.step_worker(3)
+    assert off.af_capture_calls==0 and not off.faults
+    print('PASS  T4b default Off: no pre-capture on half press')
     # T5: Fail-open
     h5 = Z62Harness(mas, img, bss_sz, entry, rel, corrupt_slot='CARD_SLOT')
     rv5 = h5.boot()
@@ -785,6 +799,7 @@ def main():
     # T7: RAW (NEF 4-part) + JPEG (6-part) same-DCF-number pair assembly + separate Pool 0x50/0x0f + readback
     h7 = Z62Harness(mas, img, bss_sz, entry, rel)
     h7.boot()
+    h7.enable_from_menu()
     h7.sw1_down = 1
     h7.send_input(0)     # SW1 half-press down
     h7.step_worker(3, dt_ms=120)
@@ -825,6 +840,7 @@ def main():
     # T8: Dual-Card (card_mode=2): Slot 1 CFexpress (DSC_0500.NEF) + Slot 2 SD (DSC_0012.JPG) via peer + local!
     h8 = Z62Harness(mas, img, bss_sz, entry, rel, card_mode=2)
     h8.boot()
+    h8.enable_from_menu()
     h8.sw1_down = 1
     h8.send_input(0)
     h8.step_worker(3, dt_ms=120)
@@ -903,6 +919,7 @@ def main():
     # T9a: Reordered notifications (7132, 7134 pre-SW2 -> SW2 -> 7133 late -> 7135 post => 8 files saved in order!)
     h9a = Z62Harness(mas, img, bss_sz, entry, rel)
     h9a.boot()
+    h9a.enable_from_menu()
     h9a.sw1_down = 1
     h9a.send_input(0)
     h9a.step_worker(3, dt_ms=120)
@@ -946,6 +963,7 @@ def main():
     # T9b: RAW Pool memory pressure (raw_max_leases=3 -> 4 pre exposures evict #1 group together, keeping #2, #3, #4 + #5 post!)
     h9b = Z62Harness(mas, img, bss_sz, entry, rel, raw_max_leases=3)
     h9b.boot()
+    h9b.enable_from_menu()
     h9b.sw1_down = 1
     h9b.send_input(0)
     h9b.step_worker(3, dt_ms=120)
@@ -971,6 +989,7 @@ def main():
     # T9c: Half-press release cancel without full-press -> 0 files written, all 4 DCF IDs rolled back, then Round 2 succeeds!
     h9c = Z62Harness(mas, img, bss_sz, entry, rel)
     h9c.boot()
+    h9c.enable_from_menu()
     h9c.sw1_down = 1
     h9c.send_input(0)
     h9c.step_worker(3, dt_ms=120)

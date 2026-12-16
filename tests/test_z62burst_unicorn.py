@@ -284,6 +284,7 @@ def t_b8():
     cfg = b'Z6BR1\nenable=1\nfield=0x10,0xffffffff,0x77777777\n'
     h = new_harness({CFG_PATH: cfg}, silent=1, prop_209=1, prop_20a=2)
     h.boot()
+    h.enable_from_menu()
     h.step_worker(1)
     seq1 = telem(h)['seq']
     # Trigger SW1 half-press so half_latch becomes 1
@@ -349,6 +350,7 @@ def t_b10():
         cfg = f'Z6BR1\nenable=1\nsilent=1\nrelease=0x8019\nwindow_ms={ms}\n'.encode()
         h = new_harness({CFG_PATH: cfg})
         h.boot()
+        h.enable_from_menu()
         h.step_worker(1)
         pt = telem(h)
         assert (pt['cfg'], pt['silent_after'], pt['rel_after'], pt['set_err']) == (1, 1, 0x8019, 0)
@@ -386,7 +388,16 @@ def t_b10():
 
 
 def main() -> int:
+    import zlib
     check_burst_enable()
+    raw=b'Z6BR1\nenable=1\nsilent=1\n# comment\n'
+    sealed=f'#Z22:{zlib.crc32(raw):08X}\n'.encode()+raw
+    for content,val in [(sealed,1),(sealed[:-3],0),(sealed[:10],0)]:
+        h=new_harness({CFG_PATH:content})
+        h.boot()
+        h.step_worker(2)
+        assert h.props[0x057A]==val
+    print('PASS  Disabled, absent, repeated enable and partial remote CFG')
     results = [t_b1(), t_b2(), t_b3(), t_b4(), t_b5(), t_b6(), t_b7(), t_b8(), t_b9(), t_b10()]
     print(f'\n{"ALL 10 BURST SUITES PASS" if all(results) else "SOME FAILED"}')
     return 0 if all(results) else 1

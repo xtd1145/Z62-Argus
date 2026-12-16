@@ -148,7 +148,7 @@ static unsigned long long z62_prof_run_first_us;
 /* Guard background polls & setting mutations while capture/DMA/card queues are active. */
 static inline z62_u32 z62_burst_capture_idle(void)
 {
-    return !LOAD(in_flight) && !LOAD(half_latch) && !LOAD(full_latch) &&
+    return !LOAD(physical_sw1) && !LOAD(in_flight) && !LOAD(half_latch) && !LOAD(full_latch) &&
            !LOAD(ring_busy) && !LOAD(peer_active) && !destination_phase;
 }
 
@@ -246,7 +246,8 @@ static z62_u32 z62_burst_parse(const unsigned char *b, z62_u32 n)
         if (z62_burst_starts(p, le, "enable=")) {
             p += 7;
             z62_u32 v = 0u;
-            if (!seen_en && z62_burst_num(&p, le, &v) && (p == le || *p == '#') && v <= 1u) {
+            if (z62_burst_num(&p, le, &v) && (p == le || *p == '#') && v <= 1u) {
+                if (seen_en) ++err;
                 en = v;
                 seen_en = 1u;
             } else {
@@ -336,7 +337,9 @@ static z62_u32 z62_burst_cfg_load(void)
     for (z62_u32 i = 0u; i < sizeof(buf); ++i) buf[i] = 0u;
 
     z62_burst_cfg_reset();
-    Z62_CFG_FN(Z62_FN_FS_INIT, void, z62_u32 *, const char *)(file, Z62_BURST_CFG);
+    char path[20];
+    z62_card_path(path, z62_boot_drive, "Z62BURST.CFG");
+    Z62_CFG_FN(Z62_FN_FS_INIT, void, z62_u32 *, const char *)(file, path);
     if (Z62_CFG_FN(Z62_FN_FS_OPEN_RD, z62_u32, z62_u32 *, z62_u32, z62_u32)(file, 0, 0) != Z62_CFG_FS_OK)
         return Z62_BURST_CFG_NONE;
 
@@ -350,12 +353,13 @@ static z62_u32 z62_burst_cfg_load(void)
         Z62_CFG_FN(Z62_FN_DCACHE_INV, void, void *, z62_u32)(buf, sizeof(buf));
         ok = (r == Z62_CFG_FS_OK && actual == size);
     }
-    Z62_CFG_FN(Z62_FN_FS_CLOSE_RD, z62_u32, z62_u32 *)(file);
-    if (!ok) {
+    z62_u32 closed = Z62_CFG_FN(Z62_FN_FS_CLOSE_RD, z62_u32, z62_u32 *)(file);
+    z62_u32 start = ok ? z62_cfg_body(buf, size) : size;
+    if (!ok || closed != Z62_CFG_FS_OK || start == size) {
         z62_burst_cfg.errors = 1u;
         return Z62_BURST_CFG_INVALID;
     }
-    return z62_burst_parse(buf, size) ? Z62_BURST_CFG_LOADED : Z62_BURST_CFG_INVALID;
+    return z62_burst_parse(buf+start, size-start) ? Z62_BURST_CFG_LOADED : Z62_BURST_CFG_INVALID;
 }
 
 /* ---- telemetry + poll ------------------------------------------------- */
@@ -453,11 +457,10 @@ static void z62_burst_publish(z62_u32 status)
 static z62_u32 z62_burst_apply_settings(void)
 {
     z62_u32 err = 0u;
-    const z62_u32 apply = z62_burst_cfg_state == Z62_BURST_CFG_LOADED && z62_burst_cfg.enable;
     z62_u32 before = CALL(Z62_BURST_SILENT_GET, z62_u32, z62_u32)(Z62_BURST_SET_SILENT_ID);
     z62_burst_silent_before = before;
     z62_burst_silent_after = before;
-    if (apply && z62_burst_cfg.silent_set) {
+    if (z62_burst_cfg_state == Z62_BURST_CFG_LOADED && z62_burst_cfg.enable && z62_burst_cfg.silent_set) {
         z62_u32 target = z62_burst_cfg.silent_val & 1u;
         if (before != target) {
             unsigned char raw_val = (unsigned char)target;
@@ -472,7 +475,7 @@ static z62_u32 z62_burst_apply_settings(void)
     z62_u32 rel_before = CALL(Z62_BURST_RELEASE_GET, z62_u32, void)();
     z62_burst_release_before = rel_before;
     z62_burst_release_after = rel_before;
-    if (apply && z62_burst_cfg.release_set) {
+    if (z62_burst_cfg_state == Z62_BURST_CFG_LOADED && z62_burst_cfg.enable && z62_burst_cfg.release_set) {
         z62_u32 target_rel = z62_burst_cfg.release_val & 0xFFFFu;
         if (rel_before != target_rel) {
             unsigned char raw_mode[2] = {
@@ -487,7 +490,7 @@ static z62_u32 z62_burst_apply_settings(void)
         }
     }
 
-    if (!err && apply)
+    if (!err && z62_burst_cfg_state == Z62_BURST_CFG_LOADED && z62_burst_cfg.enable)
         STORE(card_window_ms,z62_burst_cfg.window_ms);
     z62_burst_set_err = err;
     return err;

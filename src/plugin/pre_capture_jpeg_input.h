@@ -2,6 +2,7 @@
 /* Select the arming source, without consuming AF-ON or changing AF settings.
  * SW1 ownership records real shutter edges separately from virtual AF arming. */
 static volatile z72_u32 jpeg_sw1_owned,jpeg_sw1_down;
+static volatile z72_u32 physical_sw1;
 static z72_u32 jpeg_sw2_ignored;
 static void jpeg_start_poll(void)
 {
@@ -33,10 +34,13 @@ static z72_u32 jpeg_shutter_event(z72_u32 fn,z72_u32 i)
 #ifdef Z72_PIXEL_SHIFT
     if (pixel_running()) return 0;
 #endif
+    /* Observe SW1 even when the native handler owns the event. */
+    if (fn==0x1022a8ffu || fn==0x1022a869u)
+        STORE(physical_sw1, CALL(0x1022ce23u,z72_u32,z72_u32)(0x58)==1);
     if (fn==0x1022a8ffu) {
         if (!LOAD(enabled) && !LOAD(in_flight)) return 0;
         if (!LOAD(in_flight) && capture_warning()) return 0;
-        if (CALL(0x1022ce23u,z72_u32,z72_u32)(0x58)==1) {
+        if (LOAD(physical_sw1)) {
             if (photo_view() || LOAD(control) || LOAD(in_flight)) {
                 STORE(jpeg_sw1_owned,1); STORE(jpeg_sw1_down,1);
                 ++half_consumed; jpeg_start_poll(); return 1;
@@ -46,7 +50,7 @@ static z72_u32 jpeg_shutter_event(z72_u32 fn,z72_u32 i)
     }
     if (fn==0x1022a869u) {
         /* AF can produce a logical half-up while physical SW1 stays down. */
-        if (CALL(0x1022ce23u,z72_u32,z72_u32)(0x58)==1)
+        if (LOAD(physical_sw1))
             return LOAD(jpeg_sw1_owned) || LOAD(half_latch);
         STORE(jpeg_sw1_down,0);
         z72_u32 owned=__atomic_exchange_n(&jpeg_sw1_owned,0,__ATOMIC_ACQ_REL);

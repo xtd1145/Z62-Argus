@@ -1,10 +1,10 @@
 # Z6 II 侧载补丁包 · 设计规范（SIDELOAD SPEC v1.1）
 
-> 日期：2026-11-25
+> 修订日期：2026-12-16 · Argus v2.2
 > 适用对象：Nikon Z 6II C 1.70（`eg1850_mas_01700`，加载基址 `MAS_BASE = 0x10020000`）
 > 交付形态：SD 动态加载宿主（刷一次）+ 卡上 `Z62M` 模块（可换、可删、拔卡回退）
 > 强制总纲：工作区根目录 `AGENTS.md`（侧载优先，真机稳定后才允许做整包）
-> 参考实现：`work/z6ii_precapture/`；产物：`dist/precapture/`
+> 以下以 B 卡为例。V2.2 配套模块跟随实际启动卡读取配置，无有效配置时预拍默认关闭。
 
 ---
 
@@ -38,8 +38,8 @@
 
 | 不变式 | 强制要求 |
 |---|---|
-| **I1 无卡模块 = 100% 原厂** | `B:\Z62APP.BIN` 缺失或魔数/Target/CRC32/重定位校验失败时，宿主零钩子退出 |
-| **I2 拔卡/删 CFG 回退（Fail-Closed）** | 拔卡或删模块冷启动即恢复原厂；任何 `B:\Z62*.CFG` 语法错、越界、缺头或损坏时**整文件拒绝改写（`cfg_state=2`，0 写入）** |
+| **I1 无卡不加载** | 两张卡均无有效模块时不执行任何扩展模块。机身宿主仍在。 |
+| **I2 拔卡/删 CFG 回退（Fail-Closed）** | 两卡均移除模块并冷启动后停用扩展；任何 `B:\Z62*.CFG` 语法错、越界、缺头或损坏时**整文件拒绝改写（`cfg_state=2`，0 写入）** |
 | **I3 子功能故障隔离** | 连拍侧载或菜单挂载异常只写自身状态码，不影响预拍摄主状态机，也不触发模块内存释放 |
 | **I4 运行期只写已验证 DRAM** | 严禁写只读代码段（`0x10020000..0x12520000`）与 NOR；轮询与设置写入在拍摄忙态（`in_flight / half_latch / full_latch / ring_busy / peer_active`）下自动暂停 |
 | **I5 USB 遥测严格只读** | 严禁调用尼康 PTP `0xF033` 写命令（真机已证实卡死 bulk-OUT）；仅允许通过只读 `0xF032` 读取遥测块 |
@@ -47,19 +47,19 @@
 
 ---
 
-## 3. 宿主固件规范（v1 真机已刷基线 & v2 增强版）
+## 3. 宿主固件规范（v1 真机已刷基线 & v2.2 修订版）
 
 | 项 | 值 |
 |---|---|
 | 容器大小 | 原厂 `49,002,888 B` K8 重签容器，长度不变 |
 | 启动钩点 | `0x1045063C`（10 B `ldr.w pc,[pc,#0]` 跳转至 `extension_init_hook`） |
-| 尾部加载器 | `0x12498300`（`f=0x2478300`，`1,460 B` ≤ `8,192 B`；`host/host.c` + `host/entry.S`） |
-| BSS 锚点 | `0xC18AEDB8`（`f=0x140C4` BSS 起点下移 8 B）；状态锚点可读窗口 `0xC18AEDB0..0xC18AEDBF` |
+| 尾部加载器 | `0x12498300`（`f=0x2478300`，`4,844 B` ≤ `8,192 B`；`host/host.c` + `host/entry.S`） |
+| BSS 锚点 | `0xC18AEDB8`（`f=0x140C4` v2.2 BSS 起点为 0xC18AEDB4）；状态锚点可读窗口 `0xC18AEDB0..0xC18AEDBF` |
 | PTP 只读洞 | 44 B `0xF032` 只读内存读取支持（不含 `0xF033`） |
 | **宿主 v1（真机已刷）** | `Z6_2_0170_sdhost_flashed_v1.bin`，SHA-256 `fe19de28f2b0ad3e402bc0c0e6a7d483e15a77ce1e199eab5425c8c74f1c5cf0`（`build_z6ii_host.py --legacy-v1-flashed` 可精确逐字节复现；已在真机验证加载预拍摄模块与菜单正常） |
-| **宿主 v2（含 scatter 修复）** | `Z6_2_0170_sdhost.bin`，SHA-256 `00b5c36004da2f551b369cf5e54bcb1e6093163e5c74a1ca8ad5dd5084864a21`（增加 4 B 修复：将 `f=0x1403C` `0xC6100000` 段 handler 从 `__scatterload_copy` `0x1002006C` 改为 `__scatterload_zeroinit` `0x10020088`） |
+| **宿主 v2.2（含 scatter 修复）** | `Z6_2_0170_sdhost.bin`，SHA-256 `aa57ecba00e615e07eb1f0f1e0220175512e3317ffd1a068202adab129ca3da6`（保留 4 B 修复：将 `f=0x1403C` `0xC6100000` 段 handler 从 `__scatterload_copy` `0x1002006C` 改为 `__scatterload_zeroinit` `0x10020088`） |
 
-> **兼容性**：宿主 v1 与 v2 使用完全相同的 `Z62M` ABI v1 与 `0x12498300` 加载器，**你真机目前已刷的 v1 可直接运行最新版 V4 `Z62APP.BIN`，无需重新刷宿主**；源码包 `artifacts/` 内同时附带 v1 与 v2 两份宿主固件以便备份与核验。
+> **兼容性**　v1 与 v2.2 宿主都支持本包 ABI v1 模块。双卡加载和强制 B 卡推送需要修订宿主及配套工具。
 
 ---
 
@@ -69,7 +69,7 @@
 偏移 0x00  magic   'Z62M' = 0x4D32365A
 偏移 0x04  abi     1
 偏移 0x08  target  0x01700062
-偏移 0x0C  size    文件总长（35,096 B）
+偏移 0x0C  size    文件总长（325,800 B）
 偏移 0x10  image   .text+.rodata+.data 长度（64 对齐）
 偏移 0x14  bss     未初始化段长度
 偏移 0x18  entry   入口偏移（偶数，调用时置 Thumb 位 | 1）
@@ -126,8 +126,7 @@ enable=0
 # field=0x10,0x0000ffff,0x0002
 ```
 
-- 只有明确设置一次 `enable=1` 才会应用 `silent`、`release` 和 `field`。缺少 `enable` 或设置为 `0` 时保留只读快照。重复设置 `enable` 会使整个文件失效。
-- 旧配置若依赖 `enable=0` 时仍生效的静音或释放模式，请先检查并移除不需要的 `field` 行，再开启 `enable=1`。
+- `enable=0` 或缺少 enable 时，field、silent 和 release 均不改写。重复 enable 使整份配置无效。
 - 首条非空非注释行必须为 `Z6BR1`；支持行尾 `#` 注释。
 - `field=offset,mask,value`：三项均支持十进制与 `0x` 十六进制；`offset` 必须 4 字节对齐且 `<= 0x7C`，最多 8 条。
 - **Fail-Closed 铁律**：若出现任何未知指令、数值语法错误、未对齐/越界 `offset`、缺失 `Z6BR1` 头或文件 ≥ 1024 B，`z62_burst_cfg_load()` 立即置 `cfg_state = 2`（`INVALID`），清空全部待执行项（**0 次 DRAM 写、0 次设置写**）。
@@ -172,11 +171,11 @@ enable=0
 
 ## 8. 自包含打包与复现门控
 
-`dist/precapture/Z62_sideload_pack_<yyyymmdd>.zip` 解压到**任意独立目录**后，以下操作必须直接通过：
+源码包 解压到**任意独立目录**后，以下操作必须直接通过：
 
 1. `python tools/build_z6ii_module.py src/z62_precapture_main.c --output artifacts/Z62APP.BIN`（自动定位 `src/sdk/module.ld`，与预置 `artifacts/Z62APP.BIN` SHA-256 完全一致）；
-2. `python tools/build_z6ii_host.py --compile-only <out.bin>`（无尼康原厂包时亦可独立编译验证 1,460 B 宿主加载器；传入 `--repo-root` 可重签完整 v1/v2 宿主固件）；
-3. `artifacts/` 内直接提供已刷真机基线 `Z6_2_0170_sdhost_flashed_v1.bin`（`fe19de28…`）与 v2 `Z6_2_0170_sdhost.bin`（`00b5c360…`）；
+2. `python tools/build_z6ii_host.py --compile-only <out.bin>`（无尼康原厂包时亦可独立编译验证 4,844 B 宿主加载器；传入 `--repo-root` 可重签完整 v1/v2 宿主固件）；
+3. 仓库不附机身固件。历史测试使用的宿主为 `Z6_2_0170_sdhost_flashed_v1.bin`（`fe19de28…`）与 V2.2 `Z6_2_0170_sdhost.bin`（`aa57ecba…`）；
 4. `CHECKSUMS.txt` 覆盖包内所有成员文件并逐项通过 SHA-256 核验。
 
 ---
@@ -220,3 +219,37 @@ enable=0
      - `+0x68..+0x87`：原生 `native_count/cx_cy/w_h/score_kind`、LCD `disp_last_req/rect0_xy/rect0_wh`、`track_pos_ext`；
      - `+0x88..+0xBC`：`frame_state`、`lv_frames_grabbed`、`lv_inferences`、`lv_hits`、`lv_last_ms`、`lv_gate_q16`、`box_valid/mode/xy0/xy1`、`injected_cx_cy/w_h/count`、`dropped_native`。
    - 可通过 `python work/z6ii_precapture/probe_live_z62.py` 经只读 `0xF032` 一键读取解析。
+
+
+---
+
+## 11. v2 增强特性（高速单事务加载、双卡槽、组合键干净启动、通用 NOR 素材槽）
+
+1. **单事务高速加载 + 查表 CRC-32（`src/host/host.c`）**：
+   - `READ_CHUNK = MAX_FILE`（`1,048,576 B`）：直接分配 64 B 对齐的 `raw` 缓冲（含尾部 EOF 字节），≤ 1 MiB 的模块通过 **单次 `FS_READ`（`0x104d6927`）事务** 一次读完，消除早期 512 B 分块循环的数百次系统调用。
+   - 使用 16 项半字节查表 `crc_nibble` 与 32 位字对齐拷贝/清零；轮询间隔降至 `20 ms`。
+2. **双卡槽侧载（`A:\` CFexpress/XQD 优先，回退 `B:\` SD）**：
+   - 宿主 `worker()` 轮询 Slot 0（`0x1050c051(0)` → `A:\Z62APP.BIN`）与 Slot 1（`0x1050c051(1)` → `B:\Z62APP.BIN`），通过 `struct z62_api`（`size >= 28`，向后兼容 v1 宿主与旧模块）将实际 `boot_drive`（`'A'` / `'B'`）传给 `z62_main()`，配置与持久化文件自动跟随启动盘符。
+3. **组合按键干净启动（`CLEAN_BOOT = 12`）**：
+   - 开机瞬间同时按住 **`MENU` + `OK`**（实机 DRAM 差分核实 `0xC1818D80` bit15=MENU、bit0=OK），即使插着带 `Z62APP.BIN` 的卡也会跳过扩展加载，保留机身宿主。
+4. **通用只读 NOR 素材槽（`Z62A` @ `0x12600000..0x129BFFFF`，上限 3.75 MiB）**：
+   - 开放 `eg1850_mas_01700` 末梢（`0x125147B9`）之后、工厂资产区（`0x12A00000`）之前经实片与页表核实的空闲 NOR 区间，**不预设具体素材内容**，供开发者按需存放任意只读大块数据（模型权重、LUT、字库等）。
+   - `tools/build_z6ii_host.py --nor-asset <file> [--nor-asset-flags <u32>]` 自动生成 64 B `Z62A` 头（magic `0x4132365A`、version `1`、size、flags、payload CRC32、header CRC32）并重签 K8 容器。
+   - 运行期由 `host.c` 校验后经 `api->nor_asset_va`（`0x12600040`）与 `api->nor_asset_size` 传递给卡上模块；无卡时绝不触碰或执行；旧版自启动模块标记不再生效。
+5. **PTP 远程推送（`SendObjectInfo 0x100C` / `SendObject 0x100D` 劫持，`Z62P` 协议）**：
+   - tools/push.py 仅配套 V2.2。普通对象请求仍交给原厂处理。USB 与 Wi-Fi 传输未在真机验证。
+   - 允许 Z62APP.BIN、Z62BURST.CFG、Z62AF.CFG 和 Z62AF.FRM，最多 1 MiB。CFG 在原始文件前加 14 字节的 #Z22:、8 位大写十六进制 CRC32 和 LF。原始连拍配置最多 1009 字节，AF 配置最多 498 字节。直接放卡的普通配置仍可读取。
+   - 接收前和写入前均检查同名文件。只有明确返回文件不存在时可新建。写后关闭并重新打开，校验长度和 CRC32。文件已存在、盘不可用、写入失败和暂时繁忙分别返回 0x200C、0x2013、0x2002 和 0x2015。接收期间拒绝第二个传输。请勿在传输时换卡或并发修改文件。
+6. **JPEG 前处理通道（`0x102C3D36` 14 B gate + 模块 ABI v2 `Z62C` 通道表）**：
+   - 主固件 `0x102C3D36..0x102C3D43`（已扫描确认无内部分支落入）替换为 14 B `movw/movt r12 -> orr #1 -> bx r12`，跳入 `entry.S` 的 `z62_jpeg_pre_gate`（`0x12498316`）。
+   - `Z62_CH_SLOT` 位于 **`0xC18AEDB4`**（已将 `0x140C4` BSS 起点下移至 `0xC18AEDB4`、长度 `0x1298A9C`，由 `__scatterload_zeroinit` 在开机前自动清零并确保映射有效，与 `ANCHOR 0xC18AEDB8` 相邻）。
+   - `host.c` 同时兼容模块 ABI `v1`（`0x24..0x3F` 全 0）与 `v2`（`0x24`=`channels` 表偏移、`0x28`=`count`、`0x2C..0x3F` 全 0）；解析 `'Z62C'`（ver=1）表中的 `id=1`（`Z62_CH_JPEG_PRE`），仅在模块入口成功返回后写入 `Z62_CH_SLOT`（异常表静默忽略、模块卸载/失败清 0、无模块时 `Z62_CH_SLOT==0` 直通原厂）。
+7. **防旧状态残留与加载诊断（`Z6DG` @ `state_ptr + 0x70`）**：
+   - `0x140C4` scatter 表项 `BSS_NEW = (0xC18AEDB4, 0x1298A9C)` 由 `__scatterload_zeroinit` 在每次开机冷启动时（待机唤醒不重跑、同轮不重复）自动清零 `Z62_CH_SLOT (0xC18AEDB4)` 与 `ANCHOR (0xC18AEDB8..0xC18AEDBF)`，减少旧指针残留风险；同轮内 `host_state()` 仍保持去重。
+   - `struct state + 0x70` 新增 32 B `Z6DG` 诊断块（`magic='Z6DG'`, `version=1`, `stage`, `fail_stage`, `attempts`, `slot_idx`, `fs_open_rc`, `fs_err_rc`），区分 `NO_CARD / NO_FILE / OPEN_ERR / READ_FAILED / VERIFY / MODULE_FAILED`，并保留首次失败原因；可通过 `tools/push.py status` 或 `0xF032` 只读查看。
+8. **USB/MTP 联机态与只读 NOR 素材**：
+   - `worker()` 门控由硬卡 `app[16]==3` 放宽为 `app[0]==1 && app[24]==2 && (app[16]!=0 || attempt>=100)`，解决插手机/电脑开机时 MTP 抢占 USB 导致跳过读卡的问题；`push.c` 的 `app_idle_ready()` 同步放宽为 `app[0]==1 && app[24]==2`。
+   - v2.2 仅允许卡上模块，旧 NOR flags 1 和 3 均不启动。静态素材只在有效卡上模块加载后检查。
+9. **远程传输版本 3**
+   - 自动、强制 A、强制 B 的 flags 为 0、2、4。仅自动模式使用已成功启动的盘，若没有成功加载模块则只接受唯一就绪盘。不能唯一决定时要求指定盘。显式选盘也要检查就绪。最后一块另加 bit 0。匹配文件名和 CRC 的零长度 INFO 携带 flags 8 表示取消。
+   - 传输按顺序校验偏移、序号和 CRC。暂忙保留进度。按文件长度分配缓冲，成功、终止错误或取消后释放。断链或不匹配的消息可能使未完成传输保留至关机。没有确认相机具备独占创建或原子替换能力，禁止并发写入。写新文件失败可能留下残件。

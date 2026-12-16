@@ -1,60 +1,43 @@
-# 打包与独立复现指南（PACKAGING）
+# Argus v2.2 独立校验和构建
 
-本包为 Nikon Z 6II C 1.70 侧载补丁包的**完整源码 + 构建/校验工具 + Unicorn 回归 + 强制规范 + 卡上模块与机身侧载宿主固件合集**。
-本包支持解压到**任意全新的独立目录**直接编译复现，无需放回原仓库子目录。
+在完整包根目录运行。测试环境使用 Windows、Python 3.12 和 Zig 0.17.1。Unicorn 2.1.4、Capstone 5.0.7、NumPy 用于额外验证。宿主加载器和卡上模块可以脱离原工程编译。
 
----
-
-## 1. 在任意独立解压目录内一键复现
+## 校验与独立构建
 
 ```powershell
-# ① 编译可重定位卡上模块 B:\Z62APP.BIN（自动识别 src/sdk/module.ld，与预置产物逐字节一致）
+python -c "import hashlib,pathlib; P=pathlib.Path; rows=[r.split('  ',1) for r in P('CHECKSUMS.txt').read_text('utf8').splitlines()]; bad=[n for h,n in rows if hashlib.sha256(P(n).read_bytes()).hexdigest()!=h]; print('checked',len(rows),'failed',bad); raise SystemExit(bool(bad))"
 python tools/build_z6ii_module.py src/z62_precapture_main.c --output artifacts/Z62APP_rebuilt.bin
-
-# ② 编译验证 1,460 B 宿主加载器裸二进制（无需尼康原厂包即可独立验证编译）
 python tools/build_z6ii_host.py --compile-only artifacts/sdhost_loader.bin
-
-# ③ 生成或校验 Fail-Closed 连拍侧载配置 B:\Z62BURST.CFG 与 AF Replay 帧 B:\Z62AF.FRM
 python tools/make_burst_cfg.py --check artifacts/Z62BURST.CFG
 python tools/make_af_frame.py verify artifacts/Z62AF.FRM --infer
-
-# ④ 导出模块 ELF 符号表
 python tools/dump_symbols.py --rebuild
-
-# ⑤ 若本机有原仓库 ROM（设置 Z62_REPO_ROOT 指向含 eg1850_mas_01700 的仓库根目录），可直接跑真 ROM Unicorn 全量门控与重签宿主：
-$env:Z62_REPO_ROOT = "D:\z6ii_fw_lab"
-python tests/test_z62app_unicorn.py        # 预拍摄 T1–T9c (10/10 PASS)
-python tests/test_z62burst_unicorn.py      # 连拍侧载 T_B1–T_B10 真 ROM 回归 (10/10 PASS)
-python tests/test_z62af_unicorn.py         # AF Replay & 实时注入 AF-T1–AF-T9 回归 (9/9 PASS)
-python tools/build_z6ii_host.py --repo-root $env:Z62_REPO_ROOT --legacy-v1-flashed --no-nor --out artifacts/rebuilt_v1.bin
-python tools/build_z6ii_host.py --repo-root $env:Z62_REPO_ROOT --no-nor --out artifacts/rebuilt_v2.bin
 ```
 
----
+模块应与 artifacts/Z62APP.BIN 完全相同。宿主加载器应为 4,844 字节，摘要见 artifacts/Z6_2_0170_sdhost.manifest.json 中的 loader_sha256。v1 源码位于 legacy_v1/src，单独构建时加 --legacy-v1-flashed。历史版本仅供对照。
 
-## 2. 目录与宿主固件版本说明
+## 可选 ROM 测试
 
-| 路径 | 说明 |
-|---|---|
-| `AGENTS.md` | 工作区所有 Agent 必须遵守的“侧载优先，真机稳定后再做整包”强制规范 |
-| `README-SPEC.md` | 侧载补丁包技术规范（`SIDELOAD_SPEC v1.1` + AF Live/Replay v28.2 规范） |
-| `FLASHING.md` | **刷机与侧载安装指南**（宿主刷机步骤、SD 卡模块部署、只读遥测核验与三层无损回退） |
-| `src/` | 全部源码：`z62_precapture_main.c`、`sdk/`、`plugin/`（预拍摄 V3 + 连拍侧载 V4.2 + AF Live/Replay v28.2）、`host/`（SD 宿主加载器） |
-| `tools/` | 独立自包含构建、宿主签名、CFG 生成/校验、AF 帧打包/参考推理、反汇编、符号导出、FAT32 注入、打包脚本 |
-| `tests/` | 真 ROM Unicorn 回归套件（`10/10` + `10/10` + `9/9`）、QEMU 整机验收脚本及 JSON 验收证据 |
-| `design/BURST_SIDELOAD.md` | 连拍侧载与 `dist/split/` 钩点取证包完整审计与设计说明 |
-| `artifacts/Z62APP.BIN` | 交付卡上模块（`323,304 B`，SHA-256 `76fcadb2c6cdcc2ae57030768ef9672df6d032617c24b8639df3e7c72b63970d`） |
-| `artifacts/Z62BURST.CFG` | 默认 `enable=0` 的 Fail-Closed 连拍侧载配置模板 |
-| `artifacts/Z62AF.FRM` | 确定性 `ZAF1` 合成帧模板（`110,600 B`，CRC-32 `0xfb7dd0c1`，供离线/上机自检） |
-| `artifacts/Z6_2_0170_sdhost_flashed_v1.bin` | **你之前已刷入 Z 6II 真机的 v1 侧载宿主固件**（`49,002,888 B`，SHA-256 `fe19de28f2b0ad3e402bc0c0e6a7d483e15a77ce1e199eab5425c8c74f1c5cf0`，直接兼容 `Z62APP.BIN`，无需重刷机身） |
-| `artifacts/Z6_2_0170_sdhost.bin` | **v2 侧载宿主固件**（`49,002,888 B`，SHA-256 `00b5c36004da2f551b369cf5e54bcb1e6093163e5c74a1ca8ad5dd5084864a21`，增加 `0x1403C` `__scatterload_zeroinit` 4 B 修复） |
+本仓库不含原厂 ROM、机身升级文件、私人备份或签名材料。以下两组测试使用不同输入目录。
 
----
+1. 模块测试使用 Z62_REPO_ROOT 下的 all_modules/Z6_2_0170/eg1850_mas_01700。此次完整主程序的 SHA-256 见 artifacts/Z6_2_0170_sdhost.manifest.json 的 mas_sha256。
 
-## 3. 全量文件完整性校验
+~~~powershell
+python tests/test_z62app_unicorn.py
+python tests/test_z62burst_unicorn.py
+python tests/test_z62af_unicorn.py
+~~~
 
-`CHECKSUMS.txt` 采用标准 `sha256sum` 格式覆盖包内每一个文件，可一键核验：
+2. 宿主测试将 Z62_REPO_ROOT 改为包含本地 decrypt_firmware.py 的目录。Z62_KEY_JSON 指向本地所需的输入文件，Z62_TEST_FIRMWARE_DIR 指向已有的 Z6_2_0170_sdhost.bin 所在目录。加载对照还需要同目录的 Z6_2_0170_sdhost_flashed_v1.bin。请将这些输入保留在仓库外。
 
-```powershell
-python -c "import hashlib, pathlib; ok=all(hashlib.sha256(pathlib.Path(p).read_bytes()).hexdigest()==h for h,p in (l.split('  ',1) for l in pathlib.Path('CHECKSUMS.txt').read_text('utf-8').splitlines() if l.strip())); print('CHECKSUMS OK' if ok else 'MISMATCH'); raise SystemExit(0 if ok else 1)"
-```
+~~~powershell
+python tests/test_host_v2_unicorn.py
+python tests/compare_load.py
+~~~
+
+## 源码包
+
+~~~powershell
+python tools/make_sideload_pack.py --no-host-fw --out ../Argus-v2.2-source.zip
+~~~
+
+打包工具只收录清单中的文件，校验卡上模块、加载器测试记录和校验清单。工具不打包机身固件。发布包的校验值按 LF 换行计算。严格 QEMU 记录沿用对应宿主上一次测试，重新编译的加载器已与其摘要对照。历史 V3、V4 报告只供参考。

@@ -1,0 +1,10 @@
+Z6_2_0170_sdhost.bin verified 5fd6b3416ce420939f36df41b7f34994b9739eb32cdecc55a4d273b15944e68b
+V2    mode=3 B_ready_ms=  0 requested_delay_ms=    0 reads=  1 bytes=325800 status=11
+V2    mode=3 B_ready_ms=421 requested_delay_ms=  440 reads=  1 bytes=325800 status=11
+V2    mode=1 B_ready_ms=  0 requested_delay_ms=    0 reads=  1 bytes=325800 status=11
+V2    mode=0 B_ready_ms=  0 requested_delay_ms= 2000 reads=  1 bytes=325800 status=11
+Z6_2_0170_sdhost.bin verified 36656759867163ed74cbda580c098c8ed861e527e0c8dce0f7dc8537d3070a7a
+V2.1  mode=3 B_ready_ms=  0 requested_delay_ms=    0 reads=  1 bytes=325800 status=11
+V2.1  mode=3 B_ready_ms=421 requested_delay_ms=  440 reads=  1 bytes=325800 status=11
+V2.1  mode=1 B_ready_ms=  0 requested_delay_ms=    0 reads=  1 bytes=325800 status=11
+V2.1  mode=0 B_ready_ms=  0 requested_delay_ms= 2000 reads=  1 bytes=325800 status=11

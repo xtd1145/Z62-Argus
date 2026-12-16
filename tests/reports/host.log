@@ -1,0 +1,19 @@
+PASS  H1  clean-boot combo (MENU+OK @ 0xC1818D80) -> status=12 (CLEAN_BOOT), reads=0
+PASS  H2  A:\ CFexpress single-transaction read (325800 B in 1 FS_READ), drive=A
+PASS  H3  Z62A NOR asset slot: valid -> 0x12600040 (281 B), bad CRC -> fail-closed (0, 0)
+PASS  H4  stock handlers
+PASS  H5  both boot drives, empty/single/ambiguous/absent, invalid A stops, real module and FRM
+PASS  H6  file preservation, retry, readback, partial I/O, cancel, ordering, CRC, release and reader update
+PASS  H7 Thumb state, stack, original branch and return verified on all three inputs
+PASS  H8  ABI v2 Z62C channel sets Z62_CH_SLOT & gate invokes callback with z62_jpeg_pre
+PASS  H9  malformed Z62C channel ignored gracefully (status=11 LOADED, slot=0)
+PASS  H10 failed v2 module returns MODULE_FAILED (10) & clears slot to 0
+entry 0x14030 src 0x12498340 dst 0xc6100000 size 0x7c478 handler 0x10020088
+0x10020046 000000000000000000000000 a5a5a5a5 a5a5a5a5
+PASS 509048 bytes cleared, 4-byte guards intact
+entry 0x140c0 src 0x12450a00 dst 0xc18aedb4 size 0x1298a9c handler 0x10020088
+0x10020046 000000000000000000000000 a5a5a5a5 a5a5a5a5
+PASS 19499676 bytes cleared, 4-byte guards intact
+PASS  H11 two real scatter entries, diagnostics and guard words
+PASS  H12 relaxed app gate: app[16]=1 -> attempt=1 LOADED; app[16]=0 -> attempt=101 LOADED
+PASS  H13 legacy NOR flags 1/3 inert, no card, missing/bad/good module, clean boot

@@ -1,0 +1,14 @@
+PASS  missing, disabled or repeated enable leaves camera settings unchanged
+PASS  Disabled, absent, repeated enable and partial remote CFG
+PASS  T_B1 magic=0x5242365a status=0 probe=3 seq=1
+PASS  T_B2 seq=3 snap0=0xa1a2a3a4
+PASS  T_B3 cfg=1 fields=2 val10=0x12345678 val7c=0x2a hits=4
+PASS  T_B4 status=1 probe=2 dram=0x55aa55aa
+PASS  T_B5 fail-closed cfg=2 errors=2 hits=0 val=0x1111 silent=0
+PASS  T_B6 silent=1(0->1) silent=0(1->0)
+PASS  T_B7 release 0x0001->0x8019 (0x209=1, 0x20a=2) bad_err=2
+PASS  T_B8 busy-gate paused poll during half-press (seq 1 -> 1)
+PASS  T_B9 Z6BP run1=14.00fps (min=71386us max=71500us) run2_dt=83333us
+PASS  T_B10 five window lengths, persisted file pairs, cycle counters and CFG rejection
+
+ALL 10 BURST SUITES PASS

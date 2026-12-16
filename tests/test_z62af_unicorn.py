@@ -356,12 +356,12 @@ def main() -> int:
     assert h4.open_setup_precap_menu() == 0
     assert h4.menu_pick_choice_row(3) == 0 and h4.menu_pick_choice_row(1) == 0
 
-    # Advance into layer execution, then simulate active shutter half-press (sw1_down=1 -> half_latch=1)
+    # Advance into layer execution, then simulate active shutter half-press (sw1_down=1, pre-capture off)
     h4.step_af_worker(32)
     _, mid_before = read_af_state(h4)
     assert mid_before['status'] == AF_RUNNING and mid_before['completed'] != mid_before['request']
     h4.sw1_down = 1
-    h4.send_input(0)  # SW1 half-press down -> half_latch=1 -> z62_burst_capture_idle() == 0
+    h4.send_input(0)  # SW1 half-press down -> physical_sw1=1 -> z62_burst_capture_idle() == 0
     h4.step_af_worker(5)
     _, mid_paused = read_af_state(h4)
     assert mid_paused == mid_before, f'AF worker must pause while shutter/capture busy: {mid_paused} vs {mid_before}'
@@ -598,6 +598,17 @@ def main() -> int:
     print('PASS  AF-T7 Live 384x256 NV12->192x192 v28.2 inference, job+0x1C4 & 0x041D0005 injection verified')
 
     # ---- AF-T8: Fail-Closed `B:\Z62AF.CFG` (Invariant I2) ----
+    import zlib
+    raw=b'\xef\xbb\xbfcolor_src=1\ninject=0\n# final line\n'
+    checked=f'#Z22:{zlib.crc32(raw):08X}\n'.encode()+raw
+    for fragment, expected in ((checked,1),(checked[:-2],2),(checked[:9],2)):
+        cfg_case=base.Z62Harness(mas,img,bss_sz,entry,rel,vfs={'B:\\Z62AF.CFG':fragment})
+        setup_af_live_env(cfg_case,mas)
+        assert cfg_case.boot()==0
+        cfg_case.step_worker(1,dt_ms=60)
+        lv = read_af_live(cfg_case)
+        assert lv['cfg_status']==expected and lv['color_src']==int(expected==1)
+    print('PASS  remote AF CFG CRC, BOM and truncated input')
     # 8a: Out-of-range key AFTER valid `inject=0` must reject the ENTIRE file (0 partial mutations!)
     h8a = base.Z62Harness(mas, img, bss_sz, entry, rel,
                           vfs={'B:\\Z62AF.CFG': b'inject=0\nscore=9999\n', 'B:\\Z62AF.FRM': valid_synth_frm})

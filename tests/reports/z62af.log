@@ -1,0 +1,13 @@
+PASS  AF task creation failure skips start and leaves main worker running
+PASS  AF-T1 Cold-boot Off state, lazy worker, and 13-slot Time/AF menu sharing verified
+PASS  AF-T2 Missing B:\Z62AF.FRM -> Fail-Closed AF_MISSING + live UI refresh
+PASS  AF-T3 Truncated, bad-magic, and 1-bit CRC32 corruption -> Fail-Closed AF_INVALID
+PASS  AF-T4 21-layer INT8 Thumb-2 forward: 1296/1296 exact match & capture-busy gate (428 slices)
+PASS  AF-T5 Positive AF_HIT box decode (real_photos=0) & Off reset verified
+PASS  AF-T6 13-slot 60Hz LiveView AF hook install & Mode 0 (Off) zero-mutation telemetry verified
+PASS  AF-T7 Live 384x256 NV12->192x192 v28.2 inference, job+0x1C4 & 0x041D0005 injection verified
+PASS  remote AF CFG CRC, BOM and truncated input
+PASS  AF-T8 Fail-Closed B:\Z62AF.CFG (0 partial writes on error + UTF-8 BOM color_src=1/inject=0) verified
+PASS  AF-T9 Z8 dual-row LiveView HUD (31 cmds <= 40, AF-ON + i->AF-area auto-open & badge) verified
+
+ALL 9 AF REPLAY & LIVE INJECTION UNICORN SUITES PASS

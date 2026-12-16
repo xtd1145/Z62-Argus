@@ -1,0 +1,14 @@
+PASS  T1  Z62M header/CRC32 valid (325800 B, img=325632 B, bss=714792 B, relocs=26)
+PASS  T2  z62_main(&api) -> 0, worker=0xc4003ac5, faults=[]
+PASS  T3  all 11 callback slots hooked into module (bad=[])
+PASS  T4  V3 telemetry & Setup Menu: slots=64 ver=V3 cap=544MiB title="Pre-capture" enabled=0
+PASS  T4b default Off: no pre-capture on half press
+PASS  T5  fail-open on slot mismatch -> ret=2, untouched=True
+PASS  T6  dual-record CRC config persistence: A=32B B=32B cold_latest=(en=1,dur=1,st=1,seq=2) cold_only_A=(en=0,src=1,seq=1) cold_only_B=(en=1,src=2) cold_odd_B=(en=1,src=3)
+PASS  T7  RAW(NEF)+JPEG pair assembly & readback: NEF=640B(Pool 0x50 peak=1) JPG=203B(Pool 0x0f peak=1) leaks=0
+PASS  T8  Dual-Card RAW(A:0500.NEF)+JPEG(B:0012.JPG) peer/split & ordered notices
+PASS  T9a late pre-trigger retention (7132,7134->SW2->7133->7135): saved=8/8, late 7133 reinserted at #2, notices=8
+PASS  T9b RAW pool pressure eviction: saved=[102, 103, 104, 105] (evicted #101 pair, rolled_back=2)
+PASS  T9c half-press cancel & Round 2 re-arm: r1_files=0 rollbacks=4/4 r2_saved=[203, 204]
+
+ALL 10 SUITES PASS

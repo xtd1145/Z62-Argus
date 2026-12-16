@@ -1,10 +1,10 @@
 """Build and K8-sign the Nikon Z 6II C 1.70 SD-host firmware container (B:\\Z62APP.BIN loader).
 
-Places the ~1.5 KiB loader inside eg1850_mas_01700's verified empty tail cave (f=0x2478300,
+Places the <8 KiB loader inside eg1850_mas_01700's verified empty tail cave (f=0x2478300,
 VA 0x12498300), keeping the exact stock 49,002,888-byte container and NOR layout.
 
 Works both in-repo (`work/z6ii_precapture/build_z6ii_host.py`) and inside an extracted
-sideload pack (`tools/build_z6ii_host.py --repo-root D:/z6ii_fw_lab ...`).
+sideload pack (`tools/build_z6ii_host.py --repo-root <repo-root> ...`).
 Pass `--legacy-v1-flashed` to deterministically reproduce the exact v1 host firmware
 (`fe19de28f2b0ad3e402bc0c0e6a7d483e15a77ce1e199eab5425c8c74f1c5cf0`) flashed on real hardware.
 """
@@ -54,12 +54,19 @@ INIT_HOOK_VA = 0x1045063C
 INIT_HOOK_LEN = 10
 BSS_OFF = 0x140C4
 BSS_ORIG = (0xC18AEDC0, 0x1298A90)
-BSS_NEW  = (0xC18AEDB8, 0x1298A98)
+BSS_NEW  = (0xC18AEDB4, 0x1298A9C)
+JPEG_PRE_VA = 0x102C3D36
+JPEG_PRE_LEN = 14
 SCATTER_C610_FN_OFF = 0x1403C
 SCATTER_COPY_FN = 0x1002006C
 SCATTER_ZERO_FN = 0x10020088
 
-DEFAULT_DUMP = Path(r'C:\Users\BI\Downloads\背面MT28FW01GABA1L(RB162)@BGA64_20261114_164254.BIN')
+NOR_ASSET_VA = 0x12600000
+NOR_ASSET_OFF = NOR_ASSET_VA - BASE  # 0x25E0000
+NOR_ASSET_MAGIC = 0x4132365A         # 'Z62A'
+NOR_ASSET_HDR_BYTES = 64
+NOR_ASSET_MAX_BYTES = 0x003C0000 - NOR_ASSET_HDR_BYTES  # 3.75 MiB (stops at 0x129C0000)
+
 EXPECT_LEN = 49_002_888
 NOR_OFF = 0x20000
 NOR_LEN = 134_218_752
@@ -88,7 +95,14 @@ def find_zig(root: Path) -> str:
         for p in sorted(local.glob(pat)):
             if p.is_file():
                 return str(p)
-    raise SystemExit('zig not found in ZIG env, tools/zig, PATH, or WinGet packages')
+    try:
+        import ziglang  # type: ignore
+        zp = Path(ziglang.__file__).resolve().parent / 'zig.exe'
+        if zp.is_file():
+            return str(zp)
+    except ImportError:
+        pass
+    raise SystemExit('zig not found in ZIG env, tools/zig, PATH, WinGet packages, or ziglang pip package')
 
 
 def thumb_jump(site: int, length: int, target: int) -> bytes:
@@ -98,6 +112,28 @@ def thumb_jump(site: int, length: int, target: int) -> bytes:
     if len(code) > length or (length - len(code)) % 2:
         raise ValueError('Hook does not fit instruction window')
     return code + b'\x00\xbf' * ((length - len(code)) // 2)
+
+
+def assemble_jpeg_gate_jump(zig: str, gate_va: int) -> bytes:
+    """Assemble exact 14-byte Thumb-2 trampoline: movw/movt r12, orr.w r12,#1, bx r12."""
+    src = (
+        '.syntax unified\n.thumb\n.text\n'
+        f'movw r12, #:lower16:0x{gate_va:08x}\n'
+        f'movt r12, #:upper16:0x{gate_va:08x}\n'
+        'orr.w r12, r12, #1\n'
+        'bx r12\n'
+    )
+    with tempfile.TemporaryDirectory(prefix='z62-jgate-') as tmp:
+        td = Path(tmp)
+        s_f, o_f, b_f = td / 'j.S', td / 'j.o', td / 'j.bin'
+        s_f.write_text(src, encoding='ascii')
+        subprocess.run([zig, 'cc', '-target', 'thumb-freestanding-eabi', '-mcpu=cortex_a9',
+                        '-mthumb', '-c', str(s_f), '-o', str(o_f)], check=True)
+        subprocess.run([zig, 'objcopy', '-O', 'binary', str(o_f), str(b_f)], check=True)
+        out = b_f.read_bytes()
+    if len(out) != JPEG_PRE_LEN:
+        raise ValueError(f'Expected 14 B JPEG gate jump, got {len(out)} B')
+    return out
 
 
 def parse_elf_symbols_and_section(elf_bytes: bytes, sec_name: str = '.extension'):
@@ -115,6 +151,8 @@ def parse_elf_symbols_and_section(elf_bytes: bytes, sec_name: str = '.extension'
         nm = shnames[s[0]:].split(b'\0', 1)[0].decode('ascii', 'ignore')
         if nm == sec_name:
             ext_bytes = elf_bytes[s[4]:s[4] + s[5]]
+        if nm in ('.data', '.bss') and s[5] != 0:
+            raise ValueError(f'Host ELF must have zero {nm} (NOR cave is read-only!), found {s[5]} B')
         if s[1] == 2:  # SHT_SYMTAB
             strsec = secs[s[6]]
             strtab = elf_bytes[strsec[4]:strsec[4] + strsec[5]]
@@ -134,7 +172,7 @@ def compile_host(zig: str, sdk_dir: Path | None = None, host_dir: Path | None = 
         sdk_dir, host_dir = resolve_src_dirs()
     with tempfile.TemporaryDirectory(prefix='z62-host-') as tmp:
         td = Path(tmp)
-        entry_o, host_o, elf = td / 'entry.o', td / 'host.o', td / 'host.elf'
+        entry_o, host_o, push_o, elf = td / 'entry.o', td / 'host.o', td / 'push.o', td / 'host.elf'
         common = [zig, 'cc', '-target', 'thumb-freestanding-eabi', '-mcpu=cortex_a9',
                   '-mthumb', '-mfloat-abi=soft', '-Os', '-ffreestanding', '-fno-builtin',
                   '-fno-unwind-tables', '-fno-asynchronous-unwind-tables',
@@ -142,8 +180,13 @@ def compile_host(zig: str, sdk_dir: Path | None = None, host_dir: Path | None = 
         subprocess.run(common + ['-c', str(host_dir / 'entry.S'), '-o', str(entry_o)], check=True)
         subprocess.run(common + ['-Wall', '-Wextra', '-Werror',
                                  '-c', str(host_dir / 'host.c'), '-o', str(host_o)], check=True)
+        objs = [str(entry_o), str(host_o)]
+        if (host_dir / 'push.c').is_file():
+            subprocess.run(common + ['-Wall', '-Wextra', '-Werror',
+                                     '-c', str(host_dir / 'push.c'), '-o', str(push_o)], check=True)
+            objs.append(str(push_o))
         subprocess.run([zig, 'ld.lld', '-T', str(host_dir / 'host.ld'),
-                        '--no-undefined', str(entry_o), str(host_o), '-o', str(elf)], check=True)
+                        '--no-undefined', *objs, '-o', str(elf)], check=True)
         return parse_elf_symbols_and_section(elf.read_bytes(), '.extension')
 
 
@@ -155,10 +198,22 @@ def main():
     ap.add_argument('--legacy-v1-flashed', action='store_true',
                     help='reproduce exact v1 host firmware (fe19de28...) without 0x1403c scatter-zero patch')
     ap.add_argument('--no-ptp', action='store_true', help='omit 44-byte read-only 0xF032 PTP cave')
-    ap.add_argument('--no-nor', action='store_true')
+    ap.add_argument('--no-push', action='store_true', help='omit 0x100C/0x100D PTP remote-push table hooks')
+    ap.add_argument('--no-nor', action='store_true', help='compatibility flag; raw NOR export disabled')
+    ap.add_argument('--nor-asset', type=Path,
+                    help='optional read-only blob to embed at NOR 0x12600000 (Z62A slot, up to 3.75 MiB)')
+    ap.add_argument('--nor-asset-flags', type=lambda s: int(s, 0), default=0,
+                    help='optional 32-bit user flags stored in Z62A header (default 0)')
     args = ap.parse_args()
 
     sdk_dir, host_dir = resolve_src_dirs()
+    if args.legacy_v1_flashed:
+        if args.no_ptp or args.nor_asset:
+            ap.error('exact v1 reproduction does not accept --no-ptp or --nor-asset')
+        legacy = HERE.parent / 'legacy_v1' / 'src'
+        sdk_dir, host_dir = legacy / 'sdk', legacy / 'host'
+    if args.nor_asset_flags & 3:
+        ap.error('v2.2 reserves legacy module flags 1 and 2. NOR is data only.')
     root = resolve_repo_root(args.repo_root)
     zig = find_zig(root)
     print(f'compiler   {zig}')
@@ -175,20 +230,28 @@ def main():
         return
 
     sys.path.insert(0, str(root))
-    sys.path.insert(0, str(root / 'work' / 'ptpread'))
-    import decrypt_firmware as fw  # noqa: E402
-    import ptp_edits as PT         # noqa: E402
-
-    stock_dec = root / 'Z6_2_0170.dec'
-    stock_mas = root / 'all_modules' / 'Z6_2_0170' / 'eg1850_mas_01700'
-    if not stock_dec.is_file() or not stock_mas.is_file():
-        raise SystemExit(
-            f'stock ROM files not found under {root}; pass --repo-root <d:/z6ii_fw_lab> '
-            f'or --compile-only <out.bin> for standalone loader compilation'
-        )
-
+    import decrypt_firmware as fw
+    import repack_firmware as rp
+    key_file = Path(os.environ.get('Z62_KEY_JSON', root / 'key.json'))
+    sig_file = Path(os.environ.get('Z62_SIG_FILE', root / 'k8.json'))
+    key = fw.load_key(str(key_file))
+    k8 = (bytes.fromhex(sig_file.read_text('ascii').strip()) if sig_file.suffix.lower() == '.txt'
+          else rp.load_sig(str(sig_file)))
+    stock_path = os.environ.get('Z62_STOCK_BIN')
+    plain = (fw.decrypt(Path(stock_path).read_bytes(), *key) if stock_path
+             else (root / 'Z6_2_0170.dec').read_bytes())
+    if len(plain) != EXPECT_LEN or len(k8) != 8 or rp.sign(plain[fw.HDR:], k8) != plain[:20]:
+        raise SystemExit('stock signature or size mismatch')
+    stock_body = bytearray(plain[fw.HDR:])
+    stock_mods = fw.validate_firmware(memoryview(stock_body))
+    _, start, length = next(m for m in stock_mods if m[0] == 'eg1850_mas_01700')
+    original = stock_body[start:start+length]
+    if sha(original) != 'bb83613121f843d65101da936d942acdc513d86dbd3abc26259d0d870d03f5d4':
+        raise SystemExit('unexpected stock master module')
+    mas = original[:-2]
     out = args.out or (root / 'dist' / 'precapture' / 'Z6_2_0170_sdhost.bin')
-    mas = bytearray(stock_mas.read_bytes()[:-2])
+    if stock_path and out.resolve() == Path(stock_path).resolve():
+        raise SystemExit('refusing to overwrite stock firmware')
     if struct.unpack_from('<II', mas, BSS_OFF) != BSS_ORIG:
         raise SystemExit('stock BSS boundary mismatch at 0x140c4')
     if struct.unpack_from('<I', mas, SCATTER_C610_FN_OFF)[0] != SCATTER_COPY_FN:
@@ -197,7 +260,8 @@ def main():
         raise SystemExit(f'tail cave 0x{CAVE_OFF:x}..0x{CAVE_OFF+len(code):x} is not all zero')
 
     hook_bytes = thumb_jump(INIT_HOOK_VA, INIT_HOOK_LEN, init_sym)
-    bss_bytes = struct.pack('<II', *BSS_NEW)
+    bss = (0xC18AEDB8, 0x1298A98) if args.legacy_v1_flashed else BSS_NEW
+    bss_bytes = struct.pack('<II', *bss)
     scatter_zero_bytes = struct.pack('<I', SCATTER_ZERO_FN)
 
     specs = [
@@ -207,61 +271,98 @@ def main():
     if not args.legacy_v1_flashed:
         specs.append(f'eg1850_mas:{SCATTER_C610_FN_OFF:#x}:{scatter_zero_bytes.hex()}')
     specs.append(f'eg1850_mas:{CAVE_OFF:#x}:{code.hex()}')
+    if not args.legacy_v1_flashed and not args.no_push and 'push_info' in syms and 'push_send' in syms:
+        pi = syms['push_info'] | 1
+        ps = syms['push_send'] | 1
+        specs.append(f'eg1850_mas:0x19708e4:{struct.pack("<I", pi).hex()}')
+        specs.append(f'eg1850_mas:0x19708ec:{struct.pack("<I", ps).hex()}')
+    if not args.legacy_v1_flashed and 'z62_jpeg_pre_gate' in syms:
+        jgate_va = syms['z62_jpeg_pre_gate'] & ~1
+        jgate_bytes = assemble_jpeg_gate_jump(zig, jgate_va)
+        specs.append(f'eg1850_mas:{JPEG_PRE_VA - BASE:#x}:{jgate_bytes.hex()}')
     if not args.no_ptp:
-        specs += [f'eg1850_mas:{off:#x}:{new.hex()}' for _n, off, _o, new, _w in PT.EDITS]
-
-    plain = stock_dec.read_bytes()
-    if len(plain) != EXPECT_LEN:
-        raise SystemExit(f'stock is {len(plain)} B')
-    key = fw.load_key(str(root / 'key.json'))
-    enc = fw.decrypt(plain, *key)
-
-    out.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(prefix='z62_stock_enc_', suffix='.bin', delete=False) as tf:
-        tmp_enc = Path(tf.name)
-        tf.write(enc)
-    try:
-        cmd = [sys.executable, str(root / 'repack_firmware.py'),
-               '--key', str(root / 'key.json'), '--sig', str(root / 'k8.json'),
-               '--firmware', str(tmp_enc), '--out', str(out), '--force']
-        for s in specs:
-            cmd += ['--patch-module', s]
-        r = subprocess.run(cmd, capture_output=True, text=True)
-    finally:
-        tmp_enc.unlink(missing_ok=True)
-    if r.returncode:
-        print(r.stdout[-2000:])
-        print(r.stderr[-2000:])
-        raise SystemExit(f'repack failed {r.returncode}')
-    print('repack     ' + r.stdout.strip().splitlines()[-1])
-
-    raw = out.read_bytes()
+        # Existing read-only telemetry and version label shared with the v1 baseline.
+        specs.extend(['eg1850_mas:0x4a96ac:67f0a8b300bf',
+                      'eg1850_mas:0x910e00:58b94ff23201894507d04ff20101894503d04af2040498f753b498f765b4',
+                      'eg1850_mas:0x11f878e:48004b0052003100'])
+    for spec in specs:
+        rp.apply_patch(stock_body, stock_mods, spec)
+    digest = rp.reseal(stock_body, stock_mods, k8)
+    expected = digest + plain[20:fw.HDR] + bytes(stock_body)
+    raw = fw.decrypt(expected, *key)
     check = fw.decrypt(raw, *key)
+    if check != expected:
+        raise SystemExit('firmware round trip failed')
     body = check[fw.HDR:]
-    k8 = bytes.fromhex(json.load(open(root / 'k8.json', encoding='utf-8'))['K8'])
-    if hashlib.sha1(body + k8).digest() != check[:20]:
-        raise SystemExit('header digest mismatch')
+    if args.legacy_v1_flashed and sha(raw) != 'fe19de28f2b0ad3e402bc0c0e6a7d483e15a77ce1e199eab5425c8c74f1c5cf0':
+        raise SystemExit('legacy reproduction differs from the known v1 firmware')
+
+    if args.nor_asset:
+        import binascii
+        payload = args.nor_asset.read_bytes()
+        if not 0 < len(payload) <= NOR_ASSET_MAX_BYTES:
+            raise SystemExit(f'--nor-asset size {len(payload)} out of range 1..{NOR_ASSET_MAX_BYTES}')
+        pcrc32 = binascii.crc32(payload) & 0xFFFFFFFF
+        hdr_prefix = struct.pack('<IIIII', NOR_ASSET_MAGIC, 1, len(payload),
+                                 args.nor_asset_flags & 0xFFFFFFFF, pcrc32)
+        hcrc32 = binascii.crc32(hdr_prefix) & 0xFFFFFFFF
+        z62a_blob = hdr_prefix + struct.pack('<I', hcrc32) + bytes(NOR_ASSET_HDR_BYTES - 24) + payload
+
+        mods = fw.validate_firmware(memoryview(body))
+        # Rebuild body with eg1850_mas extended with 0xFF padding up to 0x12600000 + z62a_blob
+        mod_bytes = []
+        for nm, moff, mlen in mods:
+            mb = bytearray(body[moff:moff + mlen])
+            if nm.startswith('eg1850_mas'):
+                mas_body = mb[:-2]
+                if len(mas_body) > NOR_ASSET_OFF:
+                    raise SystemExit(f'eg1850_mas ({len(mas_body):#x}) overlaps NOR_ASSET_OFF ({NOR_ASSET_OFF:#x})')
+                ext = bytearray(mas_body) + b'\xff' * (NOR_ASSET_OFF - len(mas_body)) + z62a_blob
+                mcrc = binascii.crc_hqx(ext, 0)
+                mb = ext + struct.pack('>H', mcrc)
+            mod_bytes.append((nm, bytes(mb)))
+
+        new_body = bytearray(struct.pack('>4I', len(mod_bytes), mods[0][1], 0, 0))
+        cur_off = mods[0][1]
+        for nm, mb in mod_bytes:
+            nm_b = nm.encode('ascii').ljust(16, b'\x00')[:16]
+            new_body += struct.pack('>16s4I', nm_b, cur_off, len(mb), 0, 0)
+            cur_off += len(mb)
+        if len(new_body) != mods[0][1]:
+            raise SystemExit('container directory size mismatch')
+        for _nm, mb in mod_bytes:
+            new_body += mb
+        bcrc = binascii.crc_hqx(new_body, 0)
+        new_body += struct.pack('>H', bcrc) + bytes(fw.TRAILER - 2)
+        new_digest = hashlib.sha1(bytes(new_body) + k8).digest()
+        new_dec = new_digest + check[20:fw.HDR] + bytes(new_body)
+        raw = fw.decrypt(new_dec, *key)
+        check = fw.decrypt(raw, *key)
+        body = check[fw.HDR:]
+        print(f'nor_asset  {args.nor_asset} ({len(payload)} B) at 0x{NOR_ASSET_VA:08x}, crc32=0x{pcrc32:08x}')
+
     mods = fw.validate_firmware(memoryview(body))
     _, off, ln = next(m for m in mods if m[0].startswith('eg1850_mas'))
     pcrc = struct.unpack_from('>H', body, len(body) - fw.TRAILER)[0]
     module = bytes(body[off:off + ln])
 
-    nor_meta = None
-    if not args.no_nor and DEFAULT_DUMP.exists():
-        img = bytearray(DEFAULT_DUMP.read_bytes())
-        if len(img) == NOR_LEN and bytes(img[NOR_OFF:NOR_OFF + 6]) == mas[:6]:
-            img[NOR_OFF:NOR_OFF + len(module)] = module
-            nor = out.with_name(out.stem + '_nor.bin')
-            nor.write_bytes(img)
-            nor_meta = {'file': nor.name, 'sha256': sha(bytes(img))}
-            print(f'nor        {nor.name} sha256={nor_meta["sha256"]}')
+    if rp.sign(body, k8) != check[:20] or module[CAVE_OFF:CAVE_OFF+len(code)] != code:
+        raise SystemExit('final host authentication or loader comparison failed')
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=out.parent, delete=False) as tmp:
+        tmp.write(raw)
+        temp_out = Path(tmp.name)
+    temp_out.replace(out)
 
+    nor_meta = None
     manifest = {
         'created_utc': datetime.now(timezone.utc).isoformat(timespec='seconds'),
-        'variant': ('Z6 II C 1.70 SD-host loader '
-                    + ('v1-flashed' if args.legacy_v1_flashed else 'v2')
-                    + ' (B:\\Z62APP.BIN)'
-                    + ('' if args.no_ptp else ' + read-only PTP 0xF032')),
+        'variant': 'v1-flashed' if args.legacy_v1_flashed else 'Argus v2.2 dual-slot card-only module loader',
+        'loader_sha256': sha(code),
+        'mas_sha256': sha(module),
+        'bss_new': [hex(x) for x in bss],
+        'push': {'info_hook': hex(pi), 'send_hook': hex(ps)} if not args.legacy_v1_flashed and not args.no_push else None,
+        'jpeg_pre_channel': {'gate_va': hex(jgate_va), 'hook_va': hex(JPEG_PRE_VA), 'hook_len': JPEG_PRE_LEN} if not args.legacy_v1_flashed else None,
         'package': out.name,
         'package_size': len(raw),
         'package_sha256': sha(raw),
