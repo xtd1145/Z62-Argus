@@ -50,16 +50,16 @@ struct z62_cfg_state {
 };
 
 static struct z62_cfg_state z62_cfg = {
-    .current = {1u, 3u, 2u},
-    .desired = {1u, 3u, 2u},
+    .current = {0u, 3u, 2u},
+    .desired = {0u, 3u, 2u},
     .seq = 0u,
     .next_slot = 0u,
     .dirty = 0u,
 };
 
-static const char *const z62_cfg_paths[2] = {
-    "B:\\Z62APP.CFG",
-    "B:\\Z62APP.CF2",
+static const char *const z62_cfg_names[2] = {
+    "Z62APP.CFG",
+    "Z62APP.CF2",
 };
 
 static inline z62_u32 z62_crc32_update(z62_u32 crc,const void *buf,z62_u32 len)
@@ -76,6 +76,22 @@ static inline z62_u32 z62_crc32_update(z62_u32 crc,const void *buf,z62_u32 len)
 static inline z62_u32 z62_cfg_crc32(const void *buf, z62_u32 len)
 {
     return ~z62_crc32_update(0xffffffffu,buf,len);
+}
+
+/* Remote CFG starts with "#Z22:" followed by eight hex CRC digits and LF.
+ * A valid prefix protects everything after it, including any UTF-8 BOM. */
+static inline z62_u32 z62_cfg_body(const unsigned char *b, z62_u32 n)
+{
+    if (n < 5u || b[0]!='#' || b[1]!='Z' || b[2]!='2' || b[3]!='2' || b[4]!=':') return 0u;
+    if (n<=14u || b[13]!='\n') return n;
+    z62_u32 crc=0;
+    for(z62_u32 i=5u;i<13u;++i) {
+        unsigned char c=b[i];
+        if(c>='0' && c<='9') crc=crc*16u+c-'0';
+        else if(c>='A' && c<='F') crc=crc*16u+c-'A'+10u;
+        else return n;
+    }
+    return ~z62_crc32_update(~0u,b+14u,n-14u)==crc ? 14u : n;
 }
 
 static inline z62_u32 z62_cfg_pack(const struct z62_precap_cfg *c)
@@ -106,7 +122,9 @@ static inline z62_u32 z62_cfg_read_slot(z62_u32 slot, struct z62_precap_cfg *out
     for (z62_u32 i = 0; i < 10; ++i) ((volatile z62_u32 *)file)[i] = 0;
     for (z62_u32 i = 0; i < 16; ++i) ((volatile z62_u32 *)data)[i] = 0;
 
-    Z62_CFG_FN(Z62_FN_FS_INIT, void, z62_u32 *, const char *)(file, z62_cfg_paths[slot & 1u]);
+    char path[16];
+    z62_card_path(path, z62_boot_drive, z62_cfg_names[slot & 1u]);
+    Z62_CFG_FN(Z62_FN_FS_INIT, void, z62_u32 *, const char *)(file, path);
     if (Z62_CFG_FN(Z62_FN_FS_OPEN_RD, z62_u32, z62_u32 *, z62_u32, z62_u32)(file, 0, 0) != Z62_CFG_FS_OK)
         return 0;
 
@@ -150,7 +168,9 @@ static inline z62_u32 z62_cfg_write_slot(z62_u32 slot, const struct z62_precap_c
 
     struct { z62_u32 kind; void *buffer; z62_u32 capacity; } req = {1, data, Z62_CFG_BYTES};
     z62_u32 actual = 0;
-    int fd = Z62_CFG_FN(Z62_FN_FS_OPEN_WR, int, const char *, z62_u32)(z62_cfg_paths[slot & 1u], 0);
+    char path[16];
+    z62_card_path(path, z62_boot_drive, z62_cfg_names[slot & 1u]);
+    int fd = Z62_CFG_FN(Z62_FN_FS_OPEN_WR, int, const char *, z62_u32)(path, 0);
     if (fd < 0) return 1u;
 
     Z62_CFG_FN(Z62_FN_DCACHE_CLN, void, const void *, z62_u32)(data, sizeof(data));
@@ -208,7 +228,7 @@ static inline void z62_cfg_boot_load(void)
          * record; a lone odd B means the newer slot A record is missing. */
         z62_cfg.boot_source = (seq_b & 1u) ? 3u : 2u;
     } else {
-        z62_cfg.current = (struct z62_precap_cfg){1u, 3u, 2u};
+        z62_cfg.current = (struct z62_precap_cfg){0u, 3u, 2u};
         z62_cfg.desired = z62_cfg.current;
         z62_cfg.seq = 0u;
         z62_cfg.next_slot = 0u;

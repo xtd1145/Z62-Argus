@@ -514,7 +514,9 @@ static void af_load_cfg(void)
     z62_u32 file[10] = {0}, actual = 0;
     _Alignas(64) unsigned char buf[576];
     for (unsigned i = 0; i < sizeof(buf); ++i) buf[i] = 0;
-    Z62_CFG_FN(Z62_FN_FS_INIT, void, z62_u32 *, const char *)(file, "B:\\Z62AF.CFG");
+    char path[16];
+    z62_card_path(path, z62_boot_drive, "Z62AF.CFG");
+    Z62_CFG_FN(Z62_FN_FS_INIT, void, z62_u32 *, const char *)(file, path);
     if (Z62_CFG_FN(Z62_FN_FS_OPEN_RD, z62_u32, z62_u32 *, z62_u32, z62_u32)(file, 0, 0) != Z62_CFG_FS_OK) {
         af_cfg.cfg_status = AF_CFG_NONE;
         return;
@@ -539,8 +541,9 @@ static void af_load_cfg(void)
 #ifdef Z62_ENABLE_3DTRACK
     struct z62_tr3d_cfg p_tr = tr3d_cfg;
 #endif
-    z62_u32 pos = 0, keys_seen = 0;
-    if (sz >= 3u && buf[0] == 0xEFu && buf[1] == 0xBBu && buf[2] == 0xBFu) pos = 3u;
+    z62_u32 pos = z62_cfg_body(buf, sz), keys_seen = 0;
+    if (pos == sz) { af_cfg.cfg_status = AF_CFG_ERR_READ; return; }
+    if (sz-pos >= 3u && buf[pos] == 0xEFu && buf[pos+1] == 0xBBu && buf[pos+2] == 0xBFu) pos += 3u;
 
     while (pos < sz) {
         while (pos < sz && (buf[pos] == ' ' || buf[pos] == '\t' || buf[pos] == '\r' || buf[pos] == '\n')) ++pos;
@@ -722,7 +725,9 @@ static z62_u32 af_read_frame(void)
 {
     z62_u32 file[10] = {0}, actual = 0;
     unsigned char *data = (unsigned char *)af_planes[0];
-    Z62_CFG_FN(Z62_FN_FS_INIT, void, z62_u32 *, const char *)(file, "B:\\Z62AF.FRM");
+    char path[16];
+    z62_card_path(path, z62_boot_drive, "Z62AF.FRM");
+    Z62_CFG_FN(Z62_FN_FS_INIT, void, z62_u32 *, const char *)(file, path);
     if (Z62_CFG_FN(Z62_FN_FS_OPEN_RD, z62_u32, z62_u32 *, z62_u32, z62_u32)(file, 0, 0) != Z62_CFG_FS_OK)
         return AF_MISSING;
     z62_u32 rc = 0;
@@ -1090,7 +1095,7 @@ static void af_replay_request(z62_u32 mode)
         } else {
             af_task_attempted = 1u;
             CALL(0x103debc7u, int, void *, void (*)(void *), void *)(af_task_control, af_replay_worker, task_descriptor);
-            if ((int)task_control[0] <= 0 || CALL(0x1035c987u, z62_u32, void *)(af_task_control))
+            if ((int)af_task_control[0] <= 0 || CALL(0x1035c987u, z62_u32, void *)(af_task_control))
                 af_task_attempted = 2u;
         }
     }

@@ -1,0 +1,52 @@
+{
+  "model_pass": true,
+  "package_sha256": "aa57ecba00e615e07eb1f0f1e0220175512e3317ffd1a068202adab129ca3da6",
+  "module_sha256": "a5aceb17fa1b451ab6d715f6525c19a9cd5a8695aa75ee63c0364d847530ceed",
+  "accepted": 13,
+  "rejected": 0,
+  "protected_writes": 0,
+  "input_sha256": "8f739795dea8a3420e914fa24ebccd9bdbb60277ad8d717cdc42221623199f30",
+  "input_bytes": 38750138,
+  "runner_sha256": "7841e7d81d1d7cb383b4c8ce43b0da38623e3c917a8195783208dd192604cd96",
+  "qemu_sha256": "e6bc8719e502ce95fc960bc606ba02a867f2efe37a79ca4650f7864703459c10",
+  "first_die_sha256": "4e4803fc3e06dd4f88996c584e9f136fdd75b06542efb876fd40cc1db20d2523",
+  "gate_mode": "explicit-strict",
+  "stop_reason": "original APPMENU active with display enabled and settled",
+  "nor_window_changed_bytes": 1,
+  "nor_window_changed_sectors": [
+    {
+      "offset": "0x32e0000",
+      "bytes": 1
+    }
+  ],
+  "nor_window_sha256": "9b32b5b64c0acf2749aa7764a336a7e0a2f556aadb111b9a12cde3f63cf78352",
+  "nor_window_sha256_after_run": "6a5203940c63b977657d8a6e612be982ada32324ab73145acaf229a6de96940b",
+  "physical_camera_accessed": false,
+  "navigation": [
+    {
+      "label": "menu-before-navigation",
+      "guest_seconds": 7.100315291666667,
+      "app_index": 1
+    },
+    {
+      "label": "menu-row-down",
+      "guest_seconds": 7.881319104166667,
+      "app_index": 1
+    },
+    {
+      "label": "menu-category-left",
+      "guest_seconds": 8.662260520833334,
+      "app_index": 1
+    },
+    {
+      "label": "menu-category-down",
+      "guest_seconds": 9.4515298125,
+      "app_index": 1
+    },
+    {
+      "label": "menu-category-right",
+      "guest_seconds": 10.244004145833333,
+      "app_index": 1
+    }
+  ]
+}

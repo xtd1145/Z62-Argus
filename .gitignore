@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+*.zip
+*.bin
+*.BIN
+*.dec
+*.img
+*.elf
+*.pem
+*.key
+key.json
+k8.json
+*_key.json
+rebuilt/
+all_modules/

@@ -1,0 +1,7 @@
+stop_reason      : original APPMENU active with display enabled and settled
+gate resolved    : explicit-strict  (requested 1)
+gate submit      : accepted=13 rejected=0
+nor writes       : 1 B  sectors=[{'offset': '0x32e0000', 'bytes': 1}]
+protected writes : 0 sector(s) in [0x0,0x25147BA)  -> OK
+faults           : {'IFSR_S': '0x0', 'IFAR_S': '0x0', 'DFSR_S': '0x0', 'DFAR_S': '0x0'}
+VERDICT          : model_pass=yes

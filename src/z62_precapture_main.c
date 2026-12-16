@@ -8,6 +8,9 @@
  *   - Read-only PTP telemetry block at 0xC5EFFE80 (readable over 0xF032)
  */
 #include "z62.h"
+static char z62_boot_drive = 'B';
+__attribute__((unused)) static z62_u32 z62_nor_asset_va = 0u;
+__attribute__((unused)) static z62_u32 z62_nor_asset_size = 0u;
 #include "z62_menu.h"
 #include "z62_config.h"
 
@@ -60,10 +63,14 @@ static void z62_on_menu_config(z62_u32 en, z62_u32 dur, z62_u32 start)
     publish_telemetry(0);
 }
 
+static void z62_osd_rle_init(void);
+static void z62_osd_rle_poll(void);
+
 static void z62_worker_idle_hook(void)
 {
     if (z62_cfg_service_idle())
         publish_telemetry(0);
+    z62_osd_rle_poll();
 }
 
 __attribute__((unused)) static void sound_shutter_event(z62_u32 fn) { (void)fn; }
@@ -72,6 +79,7 @@ static z62_u32 pre_capture_menu_source(z62_u32 header) { (void)header; return 0;
 #include "plugin/pre_capture.c"
 #include "plugin/z62_burst.c"
 #include "plugin/z62_af_replay.h"
+#include "plugin/z62_osd_rle.h"
 
 static struct z62_menu_storage z62_setup_storage;
 static z62_u32 z62_menu_installed;
@@ -111,6 +119,13 @@ __attribute__((visibility("default"))) z62_u32 z62_main(const struct z62_api *ap
 {
     if (!api || api->abi != Z62_ABI || api->target != Z62_TARGET)
         return 1;
+    if (api->size >= Z62_API_V2_SIZE) {
+        z62_boot_drive = (api->boot_drive == 'A' || api->boot_drive == 'B')
+                             ? (char)api->boot_drive
+                             : 'B';
+        z62_nor_asset_va = api->nor_asset_va;
+        z62_nor_asset_size = api->nor_asset_size;
+    }
     if (!pre_capture_ready()) {
         publish_telemetry(1);
         return 2;
@@ -129,7 +144,7 @@ __attribute__((visibility("default"))) z62_u32 z62_main(const struct z62_api *ap
     }
 
     /* Load persisted user settings from B:\Z62APP.CFG / B:\Z62APP.CF2 (falls back
-     * cleanly to defaults enabled=1, duration=1.0 s, start=Either on first boot). */
+     * cleanly to defaults enabled=0, duration=1.0 s, start=Either on first boot). */
     z62_cfg_boot_load();
     duration_index = z62_cfg.current.duration_index;
     jpeg_start_mode = z62_cfg.current.start_mode;
@@ -138,6 +153,7 @@ __attribute__((visibility("default"))) z62_u32 z62_main(const struct z62_api *ap
         card_groups[g].exposure = 0xffffffffu;
 
     pre_capture_install();
+    z62_osd_rle_init();
     if (task_result) {
         publish_telemetry(2);
         /* The menu or capture slots can already reference this module. */

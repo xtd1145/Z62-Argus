@@ -1,13 +1,29 @@
 {
-  "created_utc": "2026-11-23T19:22:53+00:00",
-  "variant": "Z6 II C 1.70 SD-host loader (B:\\Z62APP.BIN) + read-only PTP 0xF032",
+  "created_utc": "2026-12-15T13:16:57+00:00",
+  "variant": "Argus v2.2 dual-slot card-only module loader",
+  "loader_sha256": "10b5b776fcc05600b7954db46b5ca0e9c9ac6f2e0f664ed40f1acb23810723d9",
+  "mas_sha256": "8f739795dea8a3420e914fa24ebccd9bdbb60277ad8d717cdc42221623199f30",
+  "bss_new": [
+    "0xc18aedb4",
+    "0x1298a9c"
+  ],
+  "push": {
+    "info_hook": "0x12498d4d",
+    "send_hook": "0x12498dd3"
+  },
+  "jpeg_pre_channel": {
+    "gate_va": "0x12498316",
+    "hook_va": "0x102c3d36",
+    "hook_len": 14
+  },
   "package": "Z6_2_0170_sdhost.bin",
   "package_size": 49002888,
-  "package_sha256": "00b5c36004da2f551b369cf5e54bcb1e6093163e5c74a1ca8ad5dd5084864a21",
-  "header_digest": "2754d201d787602f4ffc0ea0aa41fe0340dcbad8",
+  "package_sha256": "aa57ecba00e615e07eb1f0f1e0220175512e3317ffd1a068202adab129ca3da6",
+  "header_digest": "863ebf2051209024faf15aceae2cdabcf2aa87e1",
   "package_crc16": "cf9a",
   "host_va": "0x12498300",
-  "host_bytes": 1460,
+  "host_bytes": 4844,
+  "scatter_zero_fix": true,
   "init_hook": {
     "va": "0x1045063c",
     "len": 10,
@@ -15,13 +31,10 @@
   },
   "anchor": "0xc18aedb8",
   "symbols": {
-    "extension_boot": "0x1249835d",
-    "extension_call": "0x12498329",
+    "extension_boot": "0x124984b5",
+    "extension_call": "0x12498431",
     "extension_init_hook": "0x12498301",
-    "extension_result": "0x12498337"
+    "extension_result": "0x12498439"
   },
-  "nor": {
-    "file": "Z6_2_0170_sdhost_nor.bin",
-    "sha256": "7e425b433b88703a58890788dec08b5e091466f302d71a6a901391b84233b65f"
-  }
+  "nor": null
 }

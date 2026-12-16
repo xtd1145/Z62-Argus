@@ -65,12 +65,12 @@ def parse(text: str) -> tuple[bool, list[str], list[str]]:
         if line.startswith('enable='):
             try:
                 v = _parse_u32(line[7:])
-                if v not in (0, 1):
-                    raise ValueError('must be 0 or 1')
+                if seen_en or v not in (0, 1):
+                    raise ValueError
                 enable = v == 1
                 seen_en = True
             except ValueError:
-                errors.append(f'bad enable value: {line}')
+                errors.append(f'invalid or repeated enable: {line}')
             continue
         if line.startswith('window_ms='):
             try:
@@ -131,7 +131,7 @@ def parse(text: str) -> tuple[bool, list[str], list[str]]:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument('--check', type=Path, help='validate an existing file')
-    ap.add_argument('--enable', action='store_true')
+    ap.add_argument('--enable', action='store_true', help='allow settings and field writes')
     ap.add_argument('--window-ms', type=int, choices=WINDOWS_MS)
     ap.add_argument('--silent', choices=('0', '1'), help='set silent photography (0=Off, 1=On)')
     ap.add_argument('--release', type=lambda s: int(s, 0),
@@ -150,6 +150,8 @@ def main() -> int:
             print(f'  ERROR {e}')
         return 1 if errors else 0
 
+    if not args.enable and (args.silent is not None or args.release is not None):
+        ap.error('--silent and --release require --enable')
     lines = [HEADER, f'enable={1 if args.enable else 0}']
     if args.window_ms is not None:
         lines.append(f'window_ms={args.window_ms}')
