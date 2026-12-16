@@ -21,6 +21,7 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+sys.path.insert(1, str(HERE.parent / "tools"))
 
 import test_z62app_unicorn as base  # noqa: E402
 import make_af_frame as af_ref      # noqa: E402
@@ -243,11 +244,43 @@ def run_af_until_done(h: base.Z62Harness, max_steps: int = 800) -> tuple[int, di
     raise AssertionError(f'AF replay did not complete within {max_steps} slices: {st}')
 
 
+def check_af_create_failure(mas, img, bss_sz, entry, rel, task_id):
+    h = base.Z62Harness(mas, img, bss_sz, entry, rel)
+    assert h.boot() == 0
+    main_ctrl = h.spawned_tasks[0][0]
+    created, started = [], []
+
+    def fail_create():
+        ctrl = h.mu.reg_read(base.UC_ARM_REG_R0)
+        created.append(ctrl)
+        h.mu.mem_write(ctrl, struct.pack('<i', task_id))
+        h._ret(0)  # The task ID is in the control block.
+
+    def record_start():
+        started.append(h.mu.reg_read(base.UC_ARM_REG_R0))
+        h._ret(0)
+
+    h._stubs[0x103debc6] = fail_create
+    h._stubs[0x1035c986] = record_start
+    assert h.open_setup_precap_menu() == 0
+    assert h.menu_pick_choice_row(3) == 0 and h.menu_pick_choice_row(1) == 0
+    _, st = read_af_state(h)
+    assert len(created) == 1 and created[0] != main_ctrl
+    assert not started, f'attempted to start AF task with id {task_id}'
+    assert st['status'] == AF_TASK_ERROR and st['request'] == st['completed']
+    h.step_worker(2)
+    assert not h.faults
+
+
 def main() -> int:
     mas = base.STOCK_MAS.read_bytes()
     mod_raw = base.MOD_PATH.read_bytes()
     img, bss_sz, entry, rel = base.parse_z62m(mod_raw)
     c_model = af_ref.load_c_model_tables()
+
+    for task_id in (-1, 0):
+        check_af_create_failure(mas, img, bss_sz, entry, rel, task_id)
+    print('PASS  AF task creation failure skips start and leaves main worker running')
 
     # ---- AF-T1: Cold-boot Off, 4-row Pre-capture submenu, and Time/AF slot sharing ----
     h = base.Z62Harness(mas, img, bss_sz, entry, rel)

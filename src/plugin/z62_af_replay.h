@@ -1090,7 +1090,7 @@ static void af_replay_request(z62_u32 mode)
         } else {
             af_task_attempted = 1u;
             CALL(0x103debc7u, int, void *, void (*)(void *), void *)(af_task_control, af_replay_worker, task_descriptor);
-            if ((int)task_control[0] <= 0 || CALL(0x1035c987u, z62_u32, void *)(af_task_control))
+            if ((int)af_task_control[0] <= 0 || CALL(0x1035c987u, z62_u32, void *)(af_task_control))
                 af_task_attempted = 2u;
         }
     }
