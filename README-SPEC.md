@@ -126,6 +126,8 @@ enable=0
 # field=0x10,0x0000ffff,0x0002
 ```
 
+- 只有明确设置一次 `enable=1` 才会应用 `silent`、`release` 和 `field`。缺少 `enable` 或设置为 `0` 时保留只读快照。重复设置 `enable` 会使整个文件失效。
+- 旧配置若依赖 `enable=0` 时仍生效的静音或释放模式，请先检查并移除不需要的 `field` 行，再开启 `enable=1`。
 - 首条非空非注释行必须为 `Z6BR1`；支持行尾 `#` 注释。
 - `field=offset,mask,value`：三项均支持十进制与 `0x` 十六进制；`offset` 必须 4 字节对齐且 `<= 0x7C`，最多 8 条。
 - **Fail-Closed 铁律**：若出现任何未知指令、数值语法错误、未对齐/越界 `offset`、缺失 `Z6BR1` 头或文件 ≥ 1024 B，`z62_burst_cfg_load()` 立即置 `cfg_state = 2`（`INVALID`），清空全部待执行项（**0 次 DRAM 写、0 次设置写**）。

@@ -223,14 +223,29 @@ def t_b5():
     return ok
 
 
+def check_burst_enable():
+    for flags, state in ((b'', 1), (b'enable=0\n', 1),
+                         (b'enable=0\nenable=1\n', 2), (b'enable=1\nenable=1\n', 2)):
+        cfg = b'Z6BR1\n' + flags + b'silent=1\nrelease=0x8019\n'
+        h = new_harness({CFG_PATH: cfg})
+        assert h.boot() == 0
+        before = h.props.copy()
+        h.step_worker(2)
+        t = telem(h)
+        assert t['cfg'] == state and t['hits'] == 0, (flags, t)
+        assert h.props == before, (flags, before, h.props)
+        assert not h.faults
+    print('PASS  missing, disabled or repeated enable leaves camera settings unchanged')
+
+
 def t_b6():
     # Test BOTH silent=1 (0 -> 1) and silent=0 (1 -> 0) via REAL ROM 0x104D273B!
-    h1 = new_harness({CFG_PATH: b'Z6BR1\nenable=0\nsilent=1\n'}, silent=0)
+    h1 = new_harness({CFG_PATH: b'Z6BR1\nenable=1\nsilent=1\n'}, silent=0)
     h1.boot()
     h1.step_worker(1)
     t1 = telem(h1)
 
-    h0 = new_harness({CFG_PATH: b'Z6BR1\nenable=0\nsilent=0\n'}, silent=1)
+    h0 = new_harness({CFG_PATH: b'Z6BR1\nenable=1\nsilent=0\n'}, silent=1)
     h0.boot()
     h0.step_worker(1)
     t0 = telem(h0)
@@ -245,13 +260,13 @@ def t_b6():
 def t_b7():
     # Test REAL ROM 0x104D4B45 + 0x104D4A2F: Single (0x0001) -> Continuous H* (0x8019 => 0x0209=1, 0x020A=2)
     # AND verify property 0x057B is NEVER touched!
-    h = new_harness({CFG_PATH: b'Z6BR1\nenable=0\nrelease=0x8019\n'}, silent=1, prop_209=0, prop_20a=0)
+    h = new_harness({CFG_PATH: b'Z6BR1\nenable=1\nrelease=0x8019\n'}, silent=1, prop_209=0, prop_20a=0)
     h.boot()
     h.step_worker(1)
     t = telem(h)
 
     # Also test invalid release code 0x9999 -> ROM returns 0x201C -> set_err bit 1 set!
-    h_bad = new_harness({CFG_PATH: b'Z6BR1\nenable=0\nrelease=0x9999\n'}, silent=1, prop_209=0, prop_20a=0)
+    h_bad = new_harness({CFG_PATH: b'Z6BR1\nenable=1\nrelease=0x9999\n'}, silent=1, prop_209=0, prop_20a=0)
     h_bad.boot()
     h_bad.step_worker(1)
     tb = telem(h_bad)
@@ -371,6 +386,7 @@ def t_b10():
 
 
 def main() -> int:
+    check_burst_enable()
     results = [t_b1(), t_b2(), t_b3(), t_b4(), t_b5(), t_b6(), t_b7(), t_b8(), t_b9(), t_b10()]
     print(f'\n{"ALL 10 BURST SUITES PASS" if all(results) else "SOME FAILED"}')
     return 0 if all(results) else 1

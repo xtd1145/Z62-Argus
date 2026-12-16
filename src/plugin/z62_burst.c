@@ -246,7 +246,7 @@ static z62_u32 z62_burst_parse(const unsigned char *b, z62_u32 n)
         if (z62_burst_starts(p, le, "enable=")) {
             p += 7;
             z62_u32 v = 0u;
-            if (z62_burst_num(&p, le, &v) && (p == le || *p == '#') && v <= 1u) {
+            if (!seen_en && z62_burst_num(&p, le, &v) && (p == le || *p == '#') && v <= 1u) {
                 en = v;
                 seen_en = 1u;
             } else {
@@ -453,10 +453,11 @@ static void z62_burst_publish(z62_u32 status)
 static z62_u32 z62_burst_apply_settings(void)
 {
     z62_u32 err = 0u;
+    const z62_u32 apply = z62_burst_cfg_state == Z62_BURST_CFG_LOADED && z62_burst_cfg.enable;
     z62_u32 before = CALL(Z62_BURST_SILENT_GET, z62_u32, z62_u32)(Z62_BURST_SET_SILENT_ID);
     z62_burst_silent_before = before;
     z62_burst_silent_after = before;
-    if (z62_burst_cfg_state == Z62_BURST_CFG_LOADED && z62_burst_cfg.silent_set) {
+    if (apply && z62_burst_cfg.silent_set) {
         z62_u32 target = z62_burst_cfg.silent_val & 1u;
         if (before != target) {
             unsigned char raw_val = (unsigned char)target;
@@ -471,7 +472,7 @@ static z62_u32 z62_burst_apply_settings(void)
     z62_u32 rel_before = CALL(Z62_BURST_RELEASE_GET, z62_u32, void)();
     z62_burst_release_before = rel_before;
     z62_burst_release_after = rel_before;
-    if (z62_burst_cfg_state == Z62_BURST_CFG_LOADED && z62_burst_cfg.release_set) {
+    if (apply && z62_burst_cfg.release_set) {
         z62_u32 target_rel = z62_burst_cfg.release_val & 0xFFFFu;
         if (rel_before != target_rel) {
             unsigned char raw_mode[2] = {
@@ -486,7 +487,7 @@ static z62_u32 z62_burst_apply_settings(void)
         }
     }
 
-    if (!err && z62_burst_cfg_state == Z62_BURST_CFG_LOADED)
+    if (!err && apply)
         STORE(card_window_ms,z62_burst_cfg.window_ms);
     z62_burst_set_err = err;
     return err;
